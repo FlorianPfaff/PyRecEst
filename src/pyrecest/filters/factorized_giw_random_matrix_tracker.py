@@ -16,6 +16,7 @@ from pyrecest.backend import (
 )
 from pyrecest.utils.plotting import plot_ellipsoid
 
+from ._random_matrix_geometry import ellipsoid_surface_points
 from .abstract_extended_object_tracker import AbstractExtendedObjectTracker
 
 
@@ -243,6 +244,20 @@ class FactorizedGIWRandomMatrixTracker(AbstractExtendedObjectTracker):
                              before plotting.""")
         position_estimate = self.kinematic_state_to_pos_matrix @ self.kinematic_state
         plot_ellipsoid(position_estimate, self.extent, scaling_factor, color)
+
+    def get_surface_points(self, n, scaling_factor=1.0):
+        """Return n approximately uniform-direction samples on a 3D ellipsoid.
+
+        The result has shape (n, 3). The extent is the squared-semi-axis
+        matrix; scaling_factor scales the semi-axis lengths, not the center.
+        """
+        return ellipsoid_surface_points(
+            self.kinematic_state,
+            self.kinematic_state_to_pos_matrix,
+            self.extent,
+            n,
+            scaling_factor,
+        )
 
     def get_contour_points(self, n):
         if self.kinematic_state.shape != (2,):
