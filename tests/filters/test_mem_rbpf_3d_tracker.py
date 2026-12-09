@@ -5,12 +5,11 @@ from unittest.mock import patch
 
 import numpy as np
 from numpy import testing as npt
+from pyrecest import backend
+from pyrecest.filters import MEMRBPF3DTracker, MemRbpf3DTracker
 from scipy.spatial.transform import Rotation
 from scipy.special import softmax
 from scipy.stats import multivariate_normal
-
-from pyrecest import backend
-from pyrecest.filters import MEMRBPF3DTracker, MemRbpf3DTracker
 
 
 def make_tracker(**kwargs):

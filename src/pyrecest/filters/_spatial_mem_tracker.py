@@ -7,9 +7,9 @@ from math import isfinite
 from numbers import Integral
 
 # pylint: disable=no-name-in-module,no-member
+from pyrecest.backend import abs as backend_abs
+from pyrecest.backend import all as backend_all
 from pyrecest.backend import (
-    abs as backend_abs,
-    all as backend_all,
     array,
     cast,
     concatenate,
@@ -19,14 +19,11 @@ from pyrecest.backend import (
     eye,
     float32,
     is_complex,
-    isfinite as backend_isfinite,
-    linalg,
-    max as backend_max,
-    maximum,
-    sin,
-    sqrt,
-    stack,
 )
+from pyrecest.backend import isfinite as backend_isfinite
+from pyrecest.backend import linalg
+from pyrecest.backend import max as backend_max
+from pyrecest.backend import maximum, sin, sqrt, stack
 from pyrecest.exceptions import ShapeError
 from pyrecest.numerics import assert_covariance_matrix
 

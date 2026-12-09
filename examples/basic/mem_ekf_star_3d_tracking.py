@@ -11,9 +11,8 @@ import argparse
 from pathlib import Path
 
 import numpy as np
-from scipy.spatial.transform import Rotation
-
 from pyrecest.filters import MEMEKFStar3DTracker, MEMQKF3DTracker, MEMRBPF3DTracker
+from scipy.spatial.transform import Rotation
 
 TRACKERS = {
     "ekf-star": MEMEKFStar3DTracker,
