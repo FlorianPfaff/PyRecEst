@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - main
+      - ci/python315-healpy-system-libs
   pull_request:
     branches:
       - "**"
@@ -23,7 +24,7 @@ concurrency:
 jobs:
   test:
     name: NumPy / Python 3.15 (experimental)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
       PYRECEST_BACKEND: numpy
@@ -60,7 +61,12 @@ jobs:
           retry sudo apt-get install -y \
             gfortran pkg-config ninja-build \
             libopenblas-dev liblapack-dev libfftw3-dev \
-            libhealpix-cxx-dev libcfitsio-dev
+            libhealpix-cxx-dev libsharp-dev libcfitsio-dev
+          # Require the distro's complete native stack so Healpy does not
+          # link a bundled library from pip's temporary build directory.
+          pkg-config --print-errors --exists \
+            'healpix_cxx >= 3.83.0' libsharp 'cfitsio >= 4.5.0'
+          pkg-config --modversion healpix_cxx libsharp cfitsio
 
       - name: Install experimental dependencies
         run: |
@@ -93,6 +99,21 @@ jobs:
           python -m pip install --prefer-binary ".[healpy_support]" -r requirements-ci-python315.txt
           python -m pip check
           python -m pip freeze
+
+      - name: Smoke-test Healpy's native spherical transform
+        run: |
+          python - <<'PY'
+          import healpy as hp
+          import numpy as np
+
+          nside = 2
+          sky = np.ones(hp.nside2npix(nside))
+          coefficients = hp.map2alm(sky, lmax=2)
+          np.testing.assert_allclose(
+              coefficients[0], np.sqrt(4 * np.pi), rtol=2e-2
+          )
+          print(f"Healpy {hp.__version__}: native spherical transform succeeded")
+          PY
 
       - name: Run NumPy tests
         run: |
