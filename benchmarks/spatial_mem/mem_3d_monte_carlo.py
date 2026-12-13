@@ -382,6 +382,27 @@ def simulate(scenario_name, seed, trial_index, steps, count, source="uniform"):
     return Trial(*arrays, digest.hexdigest(), int(s_particles.generate_state(1, dtype=np.uint64)[0]))
 
 
+def observe_rbpf_resampling(base):
+    """Benchmark adapter for the pinned RBPF; leave its recursion unchanged."""
+    class ObservedRBPF(base):
+        pre_resample = None
+
+        def update(self, *args, **kwargs):
+            self.pre_resample = None
+            return super().update(*args, **kwargs)
+
+        def _resampled_state(self, weights, axes, axis_covariances):
+            # In the pinned implementation these arrays are not mutated:
+            # systematic resampling returns separate indexed arrays. Retain the
+            # weighted cloud for scoring outside the predict/update timer.
+            sample = (weights, self.rotations, axes, axis_covariances)
+            result = super()._resampled_state(weights, axes, axis_covariances)
+            self.pre_resample = sample
+            return result
+
+    return ObservedRBPF
+
+
 def load_trackers():
     from pyrecest import backend
     if backend.__backend_name__ != 'numpy':
@@ -389,7 +410,7 @@ def load_trackers():
     from pyrecest.filters import (MEMEKFStar3DTracker, MEMQKF3DTracker,
                                   MEMRBPF3DTracker, FactorizedGIWRandomMatrixTracker)
     return dict(zip(METHODS, (MEMEKFStar3DTracker, MEMQKF3DTracker,
-                              MEMRBPF3DTracker, FactorizedGIWRandomMatrixTracker)))
+                              observe_rbpf_resampling(MEMRBPF3DTracker), FactorizedGIWRandomMatrixTracker)))
 
 
 def make_tracker(classes, variant, scenario, trial, particles, order):
@@ -433,8 +454,12 @@ def posterior_extent(tracker, variant, order):
     if variant.method == 'giw':
         return giw_extent_moments(tracker.get_point_estimate_extent(), tracker.extent_dof)
     if variant.method == 'rbpf':
-        m, c = component_extent_moments(tracker.rotations, tracker.axis, tracker.axis_covariances)
-        return mixture_moments(tracker.weights, m, c)
+        sample = tracker.pre_resample
+        if sample is None:
+            sample = (tracker.weights, tracker.rotations, tracker.axis, tracker.axis_covariances)
+        weights, rotations, axes, covariances = sample
+        m, c = component_extent_moments(rotations, axes, covariances)
+        return mixture_moments(weights, m, c)
     return gaussian_extent_moments(tracker.orientation, tracker.semi_axes, tracker.shape_covariance, order)
 
 
@@ -474,6 +499,12 @@ def evaluate(tracker, variant, x, e, order, gap):
                 ec,enll = gaussian_diagnostics(svec(e)-m,C,ne)
     except (ValueError, FloatingPointError, np.linalg.LinAlgError) as exc:
         moment_error = str(exc)
+    ess, ess_pre, unique_rotations = np.nan, np.nan, np.nan
+    if variant.method == 'rbpf':
+        ess = float(tracker.effective_sample_size)
+        sample = tracker.pre_resample
+        ess_pre = ess if sample is None else float(1. / (sample[0] @ sample[0]))
+        unique_rotations = len(np.unique(tracker.rotations.reshape(-1, 9), axis=0))
     metrics.update(nees_kin=nk, nees_pos=np_, nees_extent=ne,
                    nees_factorized_proxy=(nk+ne)/2., nees_kin_status=sk,
                    nees_pos_status=sp, nees_extent_status=se, moment_error=moment_error,
@@ -484,7 +515,7 @@ def evaluate(tracker, variant, x, e, order, gap):
                    posterior_mean_shape_gwd=mgs,posterior_mean_sorted_axis_rmse=ma,
                    posterior_mean_relative_extent_error=mp,
                    gh_used_order=qo,gh_whitened_change=qc,
-                   ess=float(tracker.effective_sample_size) if variant.method == 'rbpf' else np.nan)
+                   ess=ess, ess_pre_resample=ess_pre, rbpf_unique_retained_rotations=unique_rotations)
     return metrics
 
 
@@ -495,7 +526,8 @@ METRICS = ('gwd', 'gwd2', 'shape_gwd', 'center_error', 'velocity_error',
            'posterior_mean_relative_extent_error', 'posterior_mean_gwd', 'posterior_mean_gwd2',
            'posterior_mean_shape_gwd', 'posterior_mean_sorted_axis_rmse',
            'kin_gaussian_coverage95', 'extent_gaussian_coverage95', 'kin_gaussian_nll', 'extent_gaussian_nll',
-           'gh_used_order','gh_whitened_change','ess', 'predict_ms', 'update_ms', 'total_ms')
+           'gh_used_order','gh_whitened_change','ess', 'ess_pre_resample', 'rbpf_unique_retained_rotations',
+           'predict_ms', 'update_ms', 'total_ms')
 STATUS_KEYS = ('nees_kin_status', 'nees_pos_status', 'nees_extent_status', 'moment_error')
 ROW_KEYS = ('scenario', 'trial', 'step', 'variant', 'method', 'measurement_sha256', 'status', 'error') + METRICS + STATUS_KEYS
 
@@ -581,7 +613,8 @@ def summarize(rows, variants, args):
                     n_available_scans += int(valid.sum())
                     if any(r['status'] != 'ok' for r in rr):
                         continue
-                    if valid.all() or (metric in ('isolated_axis_angle_deg', 'ess', 'gh_used_order','gh_whitened_change') and valid.any()):
+                    if valid.all() or (metric in ('isolated_axis_angle_deg', 'ess', 'ess_pre_resample', 'rbpf_unique_retained_rotations',
+                                                        'gh_used_order','gh_whitened_change') and valid.any()):
                         vals[t] = float(arr[valid].mean())
                 cached[(sc,name,metric)] = vals
                 v = np.array(list(vals.values()))
@@ -711,6 +744,8 @@ def main(argv=None):
                 scenario_definitions={k:vars(SCENARIOS[k]) for k in args.scenarios},
                 truth_rot_std=TRUTH_ROT_STD,truth_axis_std=TRUTH_AXIS_STD,
                 dt=DT,source_spread_factor=.2,sensor_cov=R_SENSOR.tolist(),kinematic_Q=QKIN.tolist(),
+                rbpf_extent_reporting='weighted_posterior_before_systematic_resampling',
+                rbpf_native_point_reporting='unchanged_retained_state',
                 run_status='running')
     (args.out/'metadata.json').write_text(json.dumps(meta,indent=2))
     rows=[]

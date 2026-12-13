@@ -247,3 +247,53 @@ def test_locked_variant_cli():
     assert len(variants)==3 and variants[0].axis_std==.2 and variants[1].rot_std==.06 and variants[2].giw_dof==70.
     with pytest.raises(SystemExit): b.parse_args(['--out','dummy','--variant','giw:3'])
     with pytest.raises(SystemExit): b.parse_args(['--out','dummy','--variant','qkf:-1:.1'])
+
+
+
+@pytest.mark.skipif(importlib.util.find_spec('pyrecest') is None, reason='actual PyRecEst package unavailable')
+def test_rbpf_extent_scored_before_resampling_without_changing_recursion():
+    from pyrecest.filters import MEMRBPF3DTracker
+
+    name = 'unknown-initial'
+    scenario = b.SCENARIOS[name]
+    trial = b.simulate(name, 20261213, 4, 3, 30)
+    variant = b.Variant('rbpf', np.sqrt(1e-7), .001)
+    make = lambda cls: b.make_tracker({'rbpf': cls}, variant, scenario, trial, 100, 9)
+    observed = make(b.observe_rbpf_resampling(MEMRBPF3DTracker))
+    native, weighted = make(MEMRBPF3DTracker), make(MEMRBPF3DTracker)
+    weighted.resampling_threshold = 0
+
+    for tracker in (observed, native, weighted):
+        b.predict(tracker, variant, trial.known_world_turns[0])
+        b.update(tracker, variant, trial.scans[0].copy())
+
+    for attr in ('rotations', 'axis', 'axis_covariances', 'weights',
+                 'kinematic_state', 'covariance'):
+        np.testing.assert_array_equal(getattr(observed, attr), getattr(native, attr))
+    assert observed.rng.bit_generator.state == native.rng.bit_generator.state
+    assert observed.pre_resample is not None
+    assert np.unique(native.rotations.reshape(-1, 9), axis=0).shape[0] == 2
+
+    expected = b.mixture_moments(weighted.weights, *b.component_extent_moments(
+        weighted.rotations, weighted.axis, weighted.axis_covariances))
+    actual = b.posterior_extent(observed, variant, 9)
+    for a, e in zip(actual, expected):
+        np.testing.assert_allclose(a, e, atol=1e-12)
+
+    collapsed = b.mixture_moments(native.weights, *b.component_extent_moments(
+        native.rotations, native.axis, native.axis_covariances))
+    assert b.normalized_nees(b.svec(trial.extents[0])-collapsed[0], collapsed[1])[1] == 'singular_or_ill_conditioned'
+    row = b.evaluate(observed, variant, trial.states[0], trial.extents[0], 9, .05)
+    assert row['nees_extent_status'] == 'ok'
+    assert row['ess_pre_resample'] < 2
+    assert row['ess'] == pytest.approx(100)
+    assert row['rbpf_unique_retained_rotations'] == 2
+
+    for tracker in (observed, native):
+        tracker.resampling_threshold = 0
+        b.predict(tracker, variant, trial.known_world_turns[1])
+        b.update(tracker, variant, trial.scans[1].copy())
+    assert observed.pre_resample is None
+    np.testing.assert_array_equal(observed.rotations, native.rotations)
+    np.testing.assert_array_equal(observed.weights, native.weights)
+    assert observed.rng.bit_generator.state == native.rng.bit_generator.state
