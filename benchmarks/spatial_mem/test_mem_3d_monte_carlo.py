@@ -191,16 +191,18 @@ def test_failure_accounting_and_paired_summary():
 @pytest.mark.skipif(importlib.util.find_spec('pyrecest') is None, reason='actual PyRecEst package unavailable')
 @pytest.mark.parametrize('scenario', ['known-turn','unknown-turn','near-axisymmetric','near-sphere'])
 @pytest.mark.parametrize('count',[1,3,10])
-def test_real_four_filter_integration(scenario,count):
+@pytest.mark.parametrize('method',b.METHODS)
+def test_real_four_filter_integration(scenario,count,method):
+    if method=='giw' and count<4:
+        pytest.skip('Factorized GIW requires at least d+1=4 measurements per 3D scan')
     classes=b.load_trackers()
     trial=b.simulate(scenario,123,0,3,count)
     args=SimpleNamespace(particles=32,gh_order=3,eigengap=.05,fail_fast=True)
-    for method in b.METHODS:
-        variant=b.Variant('giw',giw_dof=100.) if method=='giw' else b.Variant(method,.03,.03)
-        rows=list(b.run_trial(classes,scenario,trial,0,variant,args))
-        assert len(rows)==3 and all(r['status']=='ok' for r in rows)
-        assert all(np.isfinite(r['gwd']) and np.isfinite(r['nees_kin']) for r in rows)
-        assert all(r['measurement_sha256']==trial.fingerprint for r in rows)
+    variant=b.Variant('giw',giw_dof=100.) if method=='giw' else b.Variant(method,.03,.03)
+    rows=list(b.run_trial(classes,scenario,trial,0,variant,args))
+    assert len(rows)==3 and all(r['status']=='ok' for r in rows)
+    assert all(np.isfinite(r['gwd']) and np.isfinite(r['nees_kin']) for r in rows)
+    assert all(r['measurement_sha256']==trial.fingerprint for r in rows)
 
 
 def test_quadrature_refinement_for_broad_prior():
