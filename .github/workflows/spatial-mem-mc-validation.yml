@@ -1,0 +1,67 @@
+name: Spatial MEM Monte Carlo validation
+on:
+  push:
+    branches:
+      - research/spatial-mem-mc-validation
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validation:
+    if: github.ref == 'refs/heads/research/spatial-mem-mc-validation'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PYRECEST_BACKEND: numpy
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      BLIS_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: f8edd91ca53ab45e5659c9f7da5e930ff601adbd
+          path: pinned-source
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install pinned library and test dependencies
+        id: install
+        run: |
+          python -m pip install -e ./pinned-source pytest
+          python -m pip freeze
+          git -C pinned-source rev-parse HEAD
+      - name: Run numerical and actual four-filter integration tests
+        run: python -m pytest -v -rs benchmarks/spatial_mem/test_mem_3d_monte_carlo.py
+      - name: Run paired integration benchmark
+        if: steps.install.outcome == 'success' && !cancelled()
+        run: |
+          python benchmarks/spatial_mem/mem_3d_monte_carlo.py --runs 2 --steps 5 --measurements 10 --scenarios known-turn unknown-turn near-axisymmetric near-sphere --require-pinned --out "$RUNNER_TEMP/spatial-mem-smoke"
+      - name: Run paired pilot
+        run: |
+          python benchmarks/spatial_mem/mem_3d_monte_carlo.py --runs 5 --steps 30 --measurements 30 --scenarios static known-turn unknown-turn unknown-initial near-axisymmetric near-sphere --require-pinned --out "$RUNNER_TEMP/spatial-mem-pilot"
+      - name: Print provenance and run summaries
+        if: always()
+        run: |
+          python - <<'PY'
+          import csv, os, pathlib
+          for name in ('spatial-mem-smoke', 'spatial-mem-pilot'):
+              p = pathlib.Path(os.environ['RUNNER_TEMP']) / name
+              if not p.exists(): continue
+              print(name, flush=True)
+              print((p / 'metadata.json').read_text())
+              if (p / 'summary.csv').exists():
+                  with (p / 'summary.csv').open() as f:
+                      for row in csv.DictReader(f):
+                          if row['metric'] in ('gwd','posterior_mean_gwd','nees_extent','nees_kin','update_ms','total_ms'):
+                              print(row)
+          PY
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: spatial-mem-validation-results
+          path: |
+            ${{ runner.temp }}/spatial-mem-smoke
+            ${{ runner.temp }}/spatial-mem-pilot
