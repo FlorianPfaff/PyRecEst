@@ -3,13 +3,12 @@
 from itertools import product
 
 import numpy as np
+import pyrecest.backend as backend
 import pytest
 from numpy.testing import assert_allclose
+from pyrecest.filters import MEMQKF3DTracker, MemQkf3DTracker
 from scipy.linalg import block_diag
 from scipy.spatial.transform import Rotation
-
-import pyrecest.backend as backend
-from pyrecest.filters import MEMQKF3DTracker, MemQkf3DTracker
 
 
 def make_tracker(**overrides):

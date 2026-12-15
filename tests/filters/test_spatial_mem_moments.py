@@ -1,7 +1,6 @@
 """Reference integration for the conditional axis update shared by the 3D filters."""
 
 import numpy as np
-
 from pyrecest.backend import array
 from pyrecest.filters._spatial_mem_tracker import axis_squared_moments
 

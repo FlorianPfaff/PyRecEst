@@ -4,11 +4,10 @@ import importlib.util
 
 import numpy as np
 import numpy.testing as npt
-import pytest
-from scipy.spatial.transform import Rotation
-
 import pyrecest.backend as backend
-from pyrecest.filters import MEMEKFStar3DTracker, MEMEKFStarTracker, MemEkfStar3DTracker
+import pytest
+from pyrecest.filters import MEMEKFStar3DTracker, MemEkfStar3DTracker, MEMEKFStarTracker
+from scipy.spatial.transform import Rotation
 from tests.support.backend_runner import run_backend_code
 
 
