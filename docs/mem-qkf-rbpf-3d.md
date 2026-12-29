@@ -27,23 +27,40 @@ of the world-frame residual components and integrates their conditional moments
 over 27 Gauss–Hermite nodes in the local rotation coordinates. For semi-axis
 lengths it squares the three body-frame components and evaluates their moments
 analytically. Both shape updates use the orientation before that point's
-correction. The orientation and axis covariance blocks are maintained separately.
+correction. The orientation update fixes the lengths at their prior means.
+The orientation and axis covariance blocks are maintained separately.
 Cross-block entries in the initial and process covariance are discarded. Each
 point's shape update includes projected center uncertainty. A biased initial
 center can affect the inferred shape until the kinematic estimate settles.
 A locally plausible starting orientation is important for this approximation.
+For example, a tilt error can make a long axis contribute to the apparent
+width along a short axis. Both the QKF and the RBPF use only the three
+squares in their axis updates. Mixed products can carry additional
+information when the body-frame noise has correlated components.
+
+The optional `covariance_regularization` follows the
+[MEM-EKF* convention](mem-ekf-star-3d.md#noise-and-extent-conventions)
+for the six world-frame products. The kinematic and three-component
+body-frame axis updates each use a scalar multiple of the identity.
+The QKF applies regularization separately to each solve.
 
 The RBPF updates a common kinematic estimate from the scan centroid. A local
 random generator samples body rotations, and each particle carries a Gaussian
 estimate for the semi-axes. Initial and process correlations between axes and
 rotations shift the conditional axis means. The filter splits a scan into its
 normalized centroid innovation and orthogonal differences between points.
-Only the centroid depends on uncertainty in the center. Moment-matched Gaussian
-likelihoods weight the rotations, and squared body-frame observations update
-the axes conditionally. The order of these approximate updates can affect the
-result. The reported extent
-averages physical ellipsoids across particles, so equivalent axis sign choices
-produce the same estimate. Its principal directions and descending semi-axis
+Only the centroid depends on uncertainty in the center. For independent
+Gaussian returns the transformed observations are independent conditional on
+the shape. With uniform ball sources they are uncorrelated but generally
+dependent. The filter uses moment-matched Gaussian likelihoods to weight
+rotations and squared body-frame observations to update the conditional
+axes. Integrating out uncertain axes this way is approximate. The order of
+the updates can affect the result.
+
+The reported extent averages `R @ diag(a**2) @ R.T` over the retained
+particles using each particle's conditional mean lengths `a`. It excludes
+conditional length variances. Automatic resampling, when triggered, occurs
+before reporting. The principal directions and descending semi-axis
 lengths are available as `orientation` and `semi_axes`. Directions within a
 subspace of repeated axis lengths are ambiguous for an isotropic source.
 
@@ -66,7 +83,7 @@ prior = dict(
     shape_covariance=np.diag([0.15**2] * 3 + [0.3**2] * 3),
 )
 qkf = MEMQKF3DTracker(**prior)
-rbpf = MEMRBPF3DTracker(**prior, n_particles=128, rng=7)
+rbpf = MEMRBPF3DTracker(**prior, rng=7)
 
 transition = np.eye(6)
 transition[:3, 3:] = 0.2 * np.eye(3)
@@ -80,15 +97,29 @@ for tracker in (qkf, rbpf):
 ```
 
 A scan may contain a single vector or points in columns or rows. A 3-by-3
-array means three points in columns. The optional prediction increment is a
-known right-body rotation in radians. The reported 3-by-3 extent is a geometric
+array means three points in columns. Prediction accepts a body rotation
+vector `rotation_increment` in radians on the right and a 3-by-3 matrix
+`world_rotation` on the left. The latter rotates every RBPF particle by
+the same world rotation and preserves the QKF's body-frame covariance.
+See the [rotation convention](mem-ekf-star-3d.md#rotation-prediction).
+The reported 3-by-3 extent is a geometric
 matrix with eigenvalues equal to squared semi-axis lengths.
 
 The QKF supports NumPy and eager CPU use with JAX and PyTorch. The RBPF uses
-NumPy and accepts an integer seed or a NumPy random generator. Its
-`resampling_threshold` is an effective particle count. The default triggers
-systematic resampling at half the particle count, and zero disables automatic
-resampling.
+NumPy and accepts an integer seed or a NumPy random generator. The 3D RBPF
+defaults to 1,000 rotation particles to retain more distinct orientations
+through repeated resampling. A larger ensemble increases runtime and memory
+use. Pass `n_particles=100` for the previous 3D default. The planar RBPF
+still defaults to 100 particles.
+
+`resampling_threshold` is an absolute effective particle count. By default,
+systematic resampling triggers at or below half the ensemble size (500 for
+1,000 particles). Zero disables automatic resampling. To inspect the
+weighted posterior before resampling, set the
+threshold to zero, record the estimate and effective sample size after
+`update`, then call `resample()` when needed. With no rotation process
+noise, resampling can remove orientations permanently. Equal weights after
+resampling do not imply a diverse set of rotations.
 
 To compare both trackers on the same moving ellipsoid and observations, run
 the seeded example twice from the repository root.

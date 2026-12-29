@@ -9,10 +9,10 @@ from scipy.linalg import block_diag
 from scipy.spatial.transform import Rotation
 
 import pyrecest.backend as backend
-from pyrecest.filters import MEMQKF3DTracker, MemQkf3DTracker
+from pyrecest.filters import MEMEKFStar3DTracker, MEMQKF3DTracker, MemQkf3DTracker
 
 
-def make_tracker(**overrides):
+def make_tracker(tracker_class=MEMQKF3DTracker, **overrides):
     parameters = {
         "kinematic_state": [0.2, -0.3, 0.5],
         "covariance": [0.25, 0.2, 0.15],
@@ -21,7 +21,7 @@ def make_tracker(**overrides):
         "shape_covariance": [0.025, 0.018, 0.03, 0.09, 0.05, 0.07],
     }
     parameters.update(overrides)
-    return MEMQKF3DTracker(**parameters)
+    return tracker_class(**parameters)
 
 
 @pytest.mark.parametrize("dtype", [int, np.float32, np.float64])
@@ -44,6 +44,39 @@ def test_numeric_input_types_match_floating_reference(dtype):
         return backend.to_numpy(tracker.get_point_estimate())
 
     assert_allclose(run(dtype), run(np.float64), rtol=2e-6, atol=2e-7)
+
+
+@pytest.mark.parametrize("tracker_class", [MEMEKFStar3DTracker, MEMQKF3DTracker])
+def test_world_rotation_predicts_frame_with_body_error_covariance(tracker_class):
+    p = np.diag([0.025, 0.01, 0.07, 0.2, 0.05, 0.1])
+    p[1, 3] = p[3, 1] = 0.015
+    tracker = make_tracker(tracker_class, shape_covariance=p)
+    prior = backend.to_numpy(tracker.orientation).copy()
+    covariance = backend.to_numpy(tracker.shape_covariance).copy()
+    state = backend.to_numpy(tracker.kinematic_state).copy()
+    body = Rotation.from_rotvec([0.4, -0.3, 0.2])
+    world = Rotation.from_rotvec([-0.15, 0.6, 0.3]).as_matrix()
+    noise = np.diag([0.02, 0.03, 0.01, 0.05, 0.04, 0.03])
+    with pytest.raises(ValueError, match="world_rotation"):
+        tracker.predict(2 * np.eye(3), shape_sys_noise=noise, world_rotation=-np.eye(3))
+    tracker.predict(
+        np.eye(3),
+        shape_sys_noise=noise,
+        rotation_increment=body.as_rotvec(),
+        world_rotation=world,
+    )
+    transport = block_diag(body.as_matrix().T, np.eye(3))
+    assert_allclose(
+        backend.to_numpy(tracker.orientation),
+        world @ prior @ body.as_matrix(),
+        atol=1e-12,
+    )
+    assert_allclose(
+        backend.to_numpy(tracker.shape_covariance),
+        transport @ covariance @ transport.T + noise,
+        atol=1e-12,
+    )
+    assert_allclose(backend.to_numpy(tracker.kinematic_state), state, atol=1e-12)
 
 
 def test_orientation_quadratic_moments_against_independent_gaussian_integration():
@@ -141,10 +174,16 @@ def test_fixed_shape_matches_linear_kalman_update_with_custom_measurement_matrix
     )
 
 
-def test_world_rotation_equivariance_and_sequential_scan_layout():
-    tracker = make_tracker()
+@pytest.mark.parametrize("tracker_class", [MEMEKFStar3DTracker, MEMQKF3DTracker])
+@pytest.mark.parametrize("regularization", [0.0, 0.1])
+def test_world_rotation_equivariance_and_sequential_scan_layout(
+    tracker_class, regularization
+):
+    tracker = make_tracker(tracker_class, covariance_regularization=regularization)
     turned = Rotation.from_rotvec([-0.65, 0.5, 0.2]).as_matrix()
     other = make_tracker(
+        tracker_class,
+        covariance_regularization=regularization,
         kinematic_state=turned @ backend.to_numpy(tracker.kinematic_state),
         orientation=turned @ backend.to_numpy(tracker.orientation),
         covariance=turned @ backend.to_numpy(tracker.covariance) @ turned.T,
@@ -176,6 +215,41 @@ def test_world_rotation_equivariance_and_sequential_scan_layout():
         backend.to_numpy(tracker.shape_covariance),
         atol=1e-12,
     )
+
+
+@pytest.mark.parametrize("tracker_class", [MEMEKFStar3DTracker, MEMQKF3DTracker])
+@pytest.mark.parametrize("regularization", [0.0, 0.1])
+def test_regularization_on_one_observable_quadratic_product(
+    tracker_class, regularization
+):
+    # With a known center/axes, identity frame, and yaw-only uncertainty,
+    # symmetry leaves e_x*e_y as the only quadratic product correlated with yaw.
+    p = 0.1
+    tracker = make_tracker(
+        tracker_class,
+        kinematic_state=np.zeros(3),
+        covariance=0.0,
+        orientation=np.eye(3),
+        semi_axes=[3.0, 2.0, 1.0],
+        shape_covariance=[0.0, 0.0, p, 0.0, 0.0, 0.0],
+        covariance_regularization=regularization,
+    )
+    a, b = 9.0 / 5.0, 4.0 / 5.0  # Nominal x and y source variances.
+    if tracker_class is MEMEKFStar3DTracker:
+        cov_yaw_xy = p * (a - b)
+        var_xy = (a + p * b) * (b + p * a)
+    else:
+        angles = np.sqrt(3 * p) * np.array([-1, 0, 1])
+        weights = np.array([1.0, 4.0, 1.0]) / 6
+        xy = (a - b) * np.sin(angles) * np.cos(angles)
+        xx = a * np.cos(angles) ** 2 + b * np.sin(angles) ** 2
+        yy = a * np.sin(angles) ** 2 + b * np.cos(angles) ** 2
+        cov_yaw_xy = weights @ (angles * xy)
+        var_xy = weights @ (xx * yy + 2 * xy**2)
+    tracker.update([1.0, 1.0, 0.0])
+    expected_yaw = cov_yaw_xy / (var_xy + regularization / 2)
+    expected_frame = Rotation.from_rotvec([0.0, 0.0, expected_yaw]).as_matrix()
+    assert_allclose(backend.to_numpy(tracker.orientation), expected_frame, atol=1e-12)
 
 
 def test_spherical_orientation_unobservable_and_prediction_drops_cross_blocks():

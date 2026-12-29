@@ -7,6 +7,7 @@ from scipy.linalg import block_diag
 from scipy.spatial.transform import Rotation
 
 # pylint: disable=no-name-in-module,no-member,protected-access,duplicate-code
+import pyrecest.backend as backend
 from pyrecest.backend import array as backend_array
 from pyrecest.backend import to_numpy
 from pyrecest.filters import MEMEKFStar3DTracker
@@ -37,6 +38,26 @@ class TestMEMEKFStar3DTracker(unittest.TestCase):
     @classmethod
     def quadratic_products(cls, points):
         return np.array([points[..., i] * points[..., j] for i, j in cls.PAIRS]).T
+
+    def test_regularization_preserves_predicted_squared_residuals(self):
+        # With independent axes and a known frame, only the three diagonal
+        # products affect the lengths. Match all three to their predicted means.
+        axis_variance = np.array([0.16, 0.09, 0.04])
+        tracker = self.make_tracker(
+            kinematic_state=np.zeros(3),
+            covariance=0.25,
+            orientation=np.eye(3),
+            shape_covariance=np.r_[np.zeros(3), axis_variance],
+            covariance_regularization=0.1,
+        )
+        variance = 0.25 + (self.axes**2 + axis_variance) / 5
+        tracker.update(np.sqrt(variance))
+        npt.assert_allclose(to_numpy(tracker.semi_axes), self.axes, atol=1e-12)
+        npt.assert_allclose(
+            to_numpy(tracker.kinematic_state),
+            0.25 * np.sqrt(variance) / (variance + 0.1),
+            atol=1e-12,
+        )
 
     def test_body_extent_jacobians_match_independent_rotation_differences(self):
         tracker = self.make_tracker()
@@ -141,6 +162,29 @@ class TestMEMEKFStar3DTracker(unittest.TestCase):
             rtol=1e-13,
             atol=1e-13,
         )
+
+    def test_small_angle_reset_preserves_first_order_term_in_float32(self):
+        angle = 2e-4
+        if backend.__backend_name__ == "jax":
+            # JAX chooses the precision of Python floats via its x64 flag.
+            try:
+                from jax import enable_x64
+            except ImportError:
+                from jax.experimental import enable_x64
+
+            with enable_x64(False):
+                jacobian = MEMEKFStar3DTracker._right_jacobian([angle, 0.0, 0.0])
+        else:
+            original = backend.get_default_dtype()
+            try:
+                backend.set_default_dtype("float32")
+                jacobian = MEMEKFStar3DTracker._right_jacobian([angle, 0.0, 0.0])
+            finally:
+                backend.set_default_dtype(original)
+        self.assertEqual(jacobian.dtype, backend.float32)
+        # The (1, 2) entry is (1 - cos(angle)) / angle.
+        expected = 2 * np.sin(angle / 2) ** 2 / angle
+        npt.assert_allclose(to_numpy(jacobian)[1, 2], expected, rtol=2e-6)
 
     def test_right_reset_jacobian_matches_independent_group_differences(self):
         for correction in (np.array([0.42, -0.61, 0.35]), np.zeros(3)):
