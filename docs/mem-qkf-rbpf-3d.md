@@ -83,7 +83,7 @@ prior = dict(
     shape_covariance=np.diag([0.15**2] * 3 + [0.3**2] * 3),
 )
 qkf = MEMQKF3DTracker(**prior)
-rbpf = MEMRBPF3DTracker(**prior, n_particles=128, rng=7)
+rbpf = MEMRBPF3DTracker(**prior, rng=7)
 
 transition = np.eye(6)
 transition[:3, 3:] = 0.2 * np.eye(3)
@@ -106,10 +106,16 @@ The reported 3-by-3 extent is a geometric
 matrix with eigenvalues equal to squared semi-axis lengths.
 
 The QKF supports NumPy and eager CPU use with JAX and PyTorch. The RBPF uses
-NumPy and accepts an integer seed or a NumPy random generator. Its
-`resampling_threshold` is an effective particle count. The default triggers
-systematic resampling at half the particle count, and zero disables automatic
-resampling. To inspect the weighted posterior before resampling, set the
+NumPy and accepts an integer seed or a NumPy random generator. The 3D RBPF
+defaults to 1,000 rotation particles to retain more distinct orientations
+through repeated resampling. A larger ensemble increases runtime and memory
+use. Pass `n_particles=100` for the previous 3D default. The planar RBPF
+still defaults to 100 particles.
+
+`resampling_threshold` is an absolute effective particle count. By default,
+systematic resampling triggers at or below half the ensemble size (500 for
+1,000 particles). Zero disables automatic resampling. To inspect the
+weighted posterior before resampling, set the
 threshold to zero, record the estimate and effective sample size after
 `update`, then call `resample()` when needed. With no rotation process
 noise, resampling can remove orientations permanently. Equal weights after

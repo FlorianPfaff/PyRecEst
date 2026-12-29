@@ -30,6 +30,22 @@ def make_tracker(**kwargs):
 
 @unittest.skipUnless(backend.__backend_name__ == "numpy", "NumPy particle backend")
 class TestMEMRBPF3DTracker(unittest.TestCase):
+    def test_default_particle_count_and_resampling_threshold(self):
+        prior = dict(
+            kinematic_state=np.zeros(3),
+            covariance=0.1,
+            orientation=np.eye(3),
+            semi_axes=[3.0, 2.0, 1.0],
+            shape_covariance=0.01,
+            rng=7,
+        )
+        for options, count in (({}, 1000), ({"n_particles": 100}, 100)):
+            with self.subTest(count=count):
+                tracker = MEMRBPF3DTracker(**prior, **options)
+                self.assertEqual(tracker.rotations.shape, (count, 3, 3))
+                self.assertEqual(tracker.resampling_threshold, count / 2)
+                self.assertAlmostEqual(tracker.effective_sample_size, count)
+
     def test_world_rotation_moves_full_cloud_and_invalid_rotation_preserves_rng(self):
         tracker = make_tracker()
         reference = make_tracker()

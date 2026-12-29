@@ -40,6 +40,8 @@ class MEMRBPF3DTracker(_SpatialMEMTracker):
     [right rotation vector, additive semi-axis errors]. Sampling rotations and
     conditioning axes on each draw retains rotation/axis correlations.
     Prediction applies the known body increment before the sampled increment.
+    The default ensemble contains 1,000 rotation particles. Pass
+    ``n_particles=100`` to use the previous ensemble size.
     The local NumPy generator accepts a seed or numpy.random.Generator.
     Systematic resampling uses an absolute effective sample size threshold,
     defaulting to half the ensemble size. A zero threshold disables it.
@@ -53,7 +55,7 @@ class MEMRBPF3DTracker(_SpatialMEMTracker):
         semi_axes,
         shape_covariance,
         *,
-        n_particles=100,
+        n_particles=1000,
         rng=None,
         resampling_threshold=None,
         measurement_matrix=None,
