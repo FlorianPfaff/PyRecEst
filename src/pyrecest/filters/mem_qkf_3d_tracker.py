@@ -85,14 +85,26 @@ class MEMQKF3DTracker(MEMEKFStar3DTracker):
         inputs=None,
         shape_sys_noise=None,
         rotation_increment=None,
+        *,
+        world_rotation=None,
     ):
-        """Transport the orientation covariance and add decoupled shape noise."""
+        """Predict the frame as ``world_rotation @ R @ Exp(rotation_increment)``.
+
+        The optional world rotation is a 3-by-3 proper rotation matrix. The
+        body increment transports the right-error covariance before addition
+        of decoupled shape noise.
+        """
         if shape_sys_noise is not None:
             shape_sys_noise = self._decoupled(
                 self._as_covariance_matrix(shape_sys_noise, 6, "shape_sys_noise")
             )
         super().predict_linear(
-            system_matrix, sys_noise, inputs, shape_sys_noise, rotation_increment
+            system_matrix,
+            sys_noise,
+            inputs,
+            shape_sys_noise,
+            rotation_increment,
+            world_rotation=world_rotation,
         )
 
     def _orientation_moments(self, source_spread, additive_covariance):
@@ -131,10 +143,6 @@ class MEMQKF3DTracker(MEMEKFStar3DTracker):
     def _correction(
         self, innovation, innovation_covariance, cross_covariance, prior_covariance
     ):
-        innovation_covariance = (
-            innovation_covariance
-            + self.covariance_regularization * eye(innovation.shape[0])
-        )
         gain = linalg.solve(innovation_covariance, cross_covariance.T).T
         covariance = self._project_covariance(
             prior_covariance - gain @ cross_covariance.T
@@ -153,8 +161,12 @@ class MEMQKF3DTracker(MEMEKFStar3DTracker):
         position_spread = (
             self.orientation @ source_spread @ self.orientation.T + additive
         )
+        diagonal_regularization = self.covariance_regularization * eye(3)
         dx, covariance = self._correction(
-            residual, position_spread, position_cross, self.covariance
+            residual,
+            position_spread + diagonal_regularization,
+            position_cross,
+            self.covariance,
         )
 
         mean, quadratic_cov, cross_cov = self._orientation_moments(
@@ -162,7 +174,10 @@ class MEMQKF3DTracker(MEMEKFStar3DTracker):
         )
         products = stack([residual[i] * residual[j] for i, j in self._quadratic_pairs])
         dtheta, orientation_cov = self._correction(
-            products - mean, quadratic_cov, cross_cov, self.shape_covariance[:3, :3]
+            products - mean,
+            quadratic_cov + self._quadratic_regularization(),
+            cross_cov,
+            self.shape_covariance[:3, :3],
         )
         reset = self._right_jacobian(dtheta)
         orientation = self.orientation @ self._rotation_exp(dtheta)
@@ -177,7 +192,10 @@ class MEMQKF3DTracker(MEMEKFStar3DTracker):
             self.orientation.T @ additive @ self.orientation,
         )
         da, axis_cov = self._correction(
-            body_residual**2 - mean, quadratic_cov, cross_cov, axis_cov
+            body_residual**2 - mean,
+            quadratic_cov + diagonal_regularization,
+            cross_cov,
+            axis_cov,
         )
         semi_axes = maximum(self.semi_axes + da, self.minimum_axis_length)
         shape_covariance = linalg.block_diag(orientation_cov, axis_cov)

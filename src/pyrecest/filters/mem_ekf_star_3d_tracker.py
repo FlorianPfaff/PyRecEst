@@ -45,7 +45,7 @@ class MEMEKFStar3DTracker(_SpatialMEMTracker):
     ``measurement_matrix`` defaults to selecting the first three kinematic
     coordinates. ``minimum_axis_length`` clips corrected axes to a positive
     lower bound. ``covariance_regularization`` adds a nonnegative diagonal term
-    to the measurement and quadratic innovation covariances.
+    to each innovation solve, leaving the predicted moments unchanged.
     """
 
     _quadratic_pairs = ((0, 0), (1, 1), (2, 2), (0, 1), (0, 2), (1, 2))
@@ -164,6 +164,11 @@ class MEMEKFStar3DTracker(_SpatialMEMTracker):
             ]
         )
 
+    def _quadratic_regularization(self):
+        """Express an isotropic Frobenius penalty in raw product coordinates."""
+        weights = array([1.0 if i == j else 0.5 for i, j in self._quadratic_pairs])
+        return self.covariance_regularization * diag(weights)
+
     def update(
         self,
         measurements,
@@ -209,15 +214,18 @@ class MEMEKFStar3DTracker(_SpatialMEMTracker):
             + extent @ multiplicative_noise @ extent.T
             + self._shape_noise_covariance(multiplicative_noise)
             + measurement_noise
-            + self.covariance_regularization * eye(3)
+        )
+        # Numerical regularization must not shift the predicted squared residuals.
+        regularized_covariance = (
+            innovation_covariance + self.covariance_regularization * eye(3)
         )
         kinematic_cross_covariance = self.covariance @ measurement_matrix.T
         kinematic_gain = linalg.solve(
-            innovation_covariance, kinematic_cross_covariance.T
+            regularized_covariance, kinematic_cross_covariance.T
         ).T
         kinematic_state = self.kinematic_state + kinematic_gain @ innovation
         covariance = self._project_covariance(
-            self.covariance - kinematic_gain @ innovation_covariance @ kinematic_gain.T
+            self.covariance - kinematic_gain @ regularized_covariance @ kinematic_gain.T
         )
 
         pseudo_measurement = array(
@@ -227,7 +235,7 @@ class MEMEKFStar3DTracker(_SpatialMEMTracker):
             [innovation_covariance[i, j] for i, j in self._quadratic_pairs]
         )
         pseudo_covariance = self._pseudo_measurement_covariance(innovation_covariance)
-        pseudo_covariance = pseudo_covariance + self.covariance_regularization * eye(6)
+        pseudo_covariance = pseudo_covariance + self._quadratic_regularization()
         shape_cross_covariance = self.shape_covariance @ pseudo_jacobian.T
         shape_gain = linalg.solve(pseudo_covariance, shape_cross_covariance.T).T
         correction = shape_gain @ (pseudo_measurement - pseudo_mean)
@@ -259,12 +267,16 @@ class MEMEKFStar3DTracker(_SpatialMEMTracker):
         inputs=None,
         shape_sys_noise=None,
         rotation_increment=None,
+        *,
+        world_rotation=None,
     ):
-        """Predict kinematics and a constant-axis shape with optional body rotation.
+        """Predict kinematics and a constant-axis shape with known rotations.
 
         ``rotation_increment`` is a deterministic rotation vector applied on the
-        right. Existing body error covariance is transported by the inverse
-        increment's adjoint. ``shape_sys_noise`` is then added in the predicted
+        right. An optional 3-by-3 proper rotation matrix ``world_rotation``
+        left-multiplies the frame, giving ``W @ R @ Exp(rotation_increment)``.
+        Only the body increment transports the right-error covariance, by its
+        inverse adjoint. ``shape_sys_noise`` is then added in the predicted
         body frame. Omitted increments/noises give constant-shape prediction.
         All inputs are validated before the tracker state changes.
         """
@@ -294,12 +306,17 @@ class MEMEKFStar3DTracker(_SpatialMEMTracker):
             if rotation_increment is None
             else self._rotation_exp(rotation_increment)
         )
+        orientation = self.orientation
+        if world_rotation is not None:
+            orientation = (
+                self._as_rotation(world_rotation, "world_rotation") @ orientation
+            )
         transport = linalg.block_diag(increment.T, eye(3))
         kinematic_state = system_matrix @ self.kinematic_state + control
         covariance = self._project_covariance(
             system_matrix @ self.covariance @ system_matrix.T + process_noise
         )
-        orientation = self.orientation @ increment
+        orientation = orientation @ increment
         shape_covariance = self._project_covariance(
             transport @ self.shape_covariance @ transport.T + shape_noise
         )

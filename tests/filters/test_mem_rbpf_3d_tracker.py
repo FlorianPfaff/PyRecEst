@@ -30,6 +30,37 @@ def make_tracker(**kwargs):
 
 @unittest.skipUnless(backend.__backend_name__ == "numpy", "NumPy particle backend")
 class TestMEMRBPF3DTracker(unittest.TestCase):
+    def test_world_rotation_moves_full_cloud_and_invalid_rotation_preserves_rng(self):
+        tracker = make_tracker()
+        reference = make_tracker()
+        world = Rotation.from_rotvec([-0.25, 0.5, 0.4]).as_matrix()
+        body = np.array([0.4, 0.3, -0.2])
+        noise = np.diag([0.06, 0.02, 0.03, 0.07, 0.1, 0.04])
+        noise[2, 3] = noise[3, 2] = 0.02
+        with self.assertRaisesRegex(ValueError, "world_rotation"):
+            tracker.predict(
+                2 * np.eye(3), shape_sys_noise=noise, world_rotation=-np.eye(3)
+            )
+        tracker.predict(
+            np.eye(3),
+            shape_sys_noise=noise,
+            rotation_increment=body,
+            world_rotation=world,
+        )
+        reference.predict(np.eye(3), shape_sys_noise=noise, rotation_increment=body)
+        npt.assert_allclose(tracker.rotations, world @ reference.rotations, atol=1e-12)
+        npt.assert_allclose(
+            tracker.extent, world @ reference.extent @ world.T, atol=1e-12
+        )
+        for field in (
+            "axis",
+            "axis_covariances",
+            "weights",
+            "kinematic_state",
+            "covariance",
+        ):
+            npt.assert_array_equal(getattr(tracker, field), getattr(reference, field))
+
     def test_shape_noise_conditions_axes_on_sampled_rotations(self):
         tangent_cov = np.diag([0.08, 0.01, 0])  # rank deficient
         coupling = np.array([[0.2, 0.03, 0], [-0.1, 0.3, 0], [0.5, 0, 0]])

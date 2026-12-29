@@ -179,8 +179,15 @@ class MEMRBPF3DTracker(_SpatialMEMTracker):
         inputs=None,
         shape_sys_noise=None,
         rotation_increment=None,
+        *,
+        world_rotation=None,
     ):
-        """Predict shared kinematics and the conditional shape of every particle."""
+        """Predict shared kinematics and each particle's conditional shape.
+
+        The optional 3-by-3 proper rotation matrix ``world_rotation`` acts on
+        the left. Each frame becomes ``world_rotation @ R @ Exp(rotation_increment)``
+        before applying the particle's sampled body increment.
+        """
         k = self.kinematic_state.size
         system_matrix = self._as_real_array(system_matrix, "system_matrix")
         if system_matrix.shape != (k, k):
@@ -199,6 +206,9 @@ class MEMRBPF3DTracker(_SpatialMEMTracker):
             if rotation_increment is None
             else self._rotation_exp(rotation_increment)
         )
+        frames = self.rotations
+        if world_rotation is not None:
+            frames = self._as_rotation(world_rotation, "world_rotation") @ frames
         state = system_matrix @ self.kinematic_state + control
         covariance = _positive_semidefinite(
             system_matrix @ self.covariance @ system_matrix.T + process_noise
@@ -208,7 +218,7 @@ class MEMRBPF3DTracker(_SpatialMEMTracker):
         # Publish the RNG advance only when the sampled prediction succeeds.
         next_rng = deepcopy(self.rng)
         rotations, offsets, conditional = self._draw_shape_noise(shape_noise, next_rng)
-        rotations = self.rotations @ increment @ rotations
+        rotations = frames @ increment @ rotations
         axes = np.maximum(self.axis + offsets, self.minimum_axis_length)
         axis_covariances = self.axis_covariances + conditional
         self._require_finite(rotations, "predicted rotations")
@@ -236,7 +246,11 @@ class MEMRBPF3DTracker(_SpatialMEMTracker):
         meas_noise_cov=None,
         multiplicative_noise_cov=None,
     ):
-        """Assimilate one scan, forming a centroid and independent Gaussian contrasts."""
+        """Assimilate a scan using its centroid and orthogonal contrasts.
+
+        For a 3-by-3 scan, each column is a point. Particle likelihoods use
+        a Gaussian approximation to the marginal over uncertain axes.
+        """
         points = self._normalize_measurements(measurements)
         n = points.shape[1]
         if n == 0:
@@ -269,7 +283,8 @@ class MEMRBPF3DTracker(_SpatialMEMTracker):
         self._require_finite(state, "posterior kinematic state")
         self._require_finite(covariance, "posterior covariance")
 
-        # An orthonormal transform of the scan preserves its Gaussian density.
+        # With fixed shape and Gaussian noise the transform gives independent
+        # observations. Marginalizing uncertain axes uses a moment approximation.
         # Only the first transformed point contains uncertainty in the center.
         transformed = np.empty((3, n))
         transformed[:, 0] = np.sqrt(n) * innovation

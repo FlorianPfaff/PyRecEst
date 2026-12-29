@@ -32,7 +32,9 @@ R_true = R_estimate Exp([dtheta]_x)
 
 The filter linearizes in these local coordinates, applies each orientation
 correction through the rotation exponential, and transports the covariance to
-the corrected tangent frame. The rotation matrix remains on `SO(3)`.
+the corrected tangent frame with the right Jacobian. The nine entries of
+`R` store a single element of `SO(3)`. Only the three rotation errors enter
+the covariance, including their cross-covariance with the axis errors.
 Orientation uncertainty should be local: a single Gaussian tangent
 approximation does not represent multiple possible orientations well. The
 semi-axis correction is additive and uses `minimum_axis_length` to keep
@@ -63,8 +65,25 @@ uniform-volume or uniform-surface data still use an approximate update.
 Additive sensor covariance belongs in `meas_noise_cov`. It is separate from
 the multiplicative covariance and is not absorbed into the estimated axes.
 The estimator uses six quadratic residual components:
-`[dx**2, dy**2, dz**2, dx*dy, dx*dz, dy*dz]`, including the shape-uncertainty
-contribution to the linear measurement covariance.
+`[dx**2, dy**2, dz**2, dx*dy, dx*dz, dy*dz]`. The linear innovation
+covariance includes a first-order approximation to the contribution of
+shape uncertainty. This can overestimate the spread even for a sphere.
+For example, let all three lengths be known and equal to `a`, with
+`Cov(h) = c I` and `Cov(dtheta) = p I`. The exact source spread is
+`c a² I` at every orientation. Linearizing the rotated source adds
+`2 p c a² I` to that spread and can reduce the center gain.
+
+The optional `covariance_regularization` is isotropic in an orthonormal
+coordinate system for symmetric matrices. Multiplying the last three
+products above by `sqrt(2)` gives a vector whose Euclidean norm equals
+the Frobenius norm of the residual outer product. World rotations preserve this
+norm, so they act orthogonally in these coordinates. Adding `lambda * I`
+there gives `lambda * diag(1, 1, 1, 1/2, 1/2, 1/2)` in raw coordinates.
+The linear solve uses `lambda * I`. Regularization leaves the predicted
+moments unchanged. It is a numerical tuning parameter whose effect depends
+on measurement units, since the linear and quadratic covariances scale
+with length squared and length to the fourth power, respectively. The
+default is `lambda = 0`.
 
 `tracker.extent` and `tracker.get_point_estimate_extent()` return
 `R @ diag(a**2) @ R.T`. This is the geometric extent matrix. The measurement
@@ -114,16 +133,19 @@ separately as `shape_covariance`.
 
 `predict_linear` predicts linear kinematics and preserves the mean axes.
 Its optional `rotation_increment` is a known body-frame rotation vector in
-radians, applied on the right:
+radians, applied on the right. The keyword `world_rotation` accepts a
+3-by-3 rotation matrix `W` acting on the left. With both supplied the
+prediction is
 
 ```text
-R_next = R_current Exp([rotation_increment]_x)
+R_next = W R_current Exp([rotation_increment]_x)
 ```
 
-Omitting the increment keeps the mean orientation unchanged. A known
-increment is not an estimated angular-velocity state. The prediction
-transports the rotation covariance and rotation/axis cross-covariances into
-the next body tangent frame. `shape_sys_noise` is a 6-by-6 process covariance
+Each omitted rotation defaults to the identity. Left multiplication
+preserves body-frame errors because `W (R Exp(dtheta)) = (W R) Exp(dtheta)`.
+Only the right increment transports the rotation covariance and rotation/axis
+cross-covariances into the next body tangent frame. The tracker estimates
+no angular velocity. `shape_sys_noise` is a 6-by-6 process covariance
 in the predicted frame, with the same ordering as `shape_covariance`.
 
 ## Seeded rotating-object example

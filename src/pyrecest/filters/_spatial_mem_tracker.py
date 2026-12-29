@@ -158,13 +158,20 @@ class _SpatialMEMTracker(AbstractExtendedObjectTracker):
         x, y, z = vector
         return array([[0.0, -z, y], [z, 0.0, -x], [-y, x, 0.0]])
 
+    @staticmethod
+    def _use_rotation_series(angle_squared):
+        # In float32, 1-cos(t) and t-sin(t) can round to zero even at
+        # t=2e-4. At t=0.1 the first omitted sinc term is below 2e-10.
+        threshold = 1e-2 if angle_squared.dtype == float32 else 1e-8
+        return float(angle_squared) < threshold
+
     @classmethod
     def _rotation_exp(cls, rotation_vector):
         """SO(3) exponential, with continuous coefficients at zero angle."""
         rotation_vector = cls._as_vector(rotation_vector, 3, "rotation_vector")
         angle_squared = rotation_vector @ rotation_vector
         skew = cls._skew(rotation_vector)
-        if float(angle_squared) < 1e-8:
+        if cls._use_rotation_series(angle_squared):
             sine_coefficient = 1.0 - angle_squared / 6.0 + angle_squared**2 / 120.0
             cosine_coefficient = 0.5 - angle_squared / 24.0 + angle_squared**2 / 720.0
         else:
@@ -179,7 +186,7 @@ class _SpatialMEMTracker(AbstractExtendedObjectTracker):
         rotation_vector = cls._as_vector(rotation_vector, 3, "rotation_vector")
         angle_squared = rotation_vector @ rotation_vector
         skew = cls._skew(rotation_vector)
-        if float(angle_squared) < 1e-8:
+        if cls._use_rotation_series(angle_squared):
             first = 0.5 - angle_squared / 24.0 + angle_squared**2 / 720.0
             second = 1.0 / 6.0 - angle_squared / 120.0 + angle_squared**2 / 5040.0
         else:
@@ -202,6 +209,7 @@ class _SpatialMEMTracker(AbstractExtendedObjectTracker):
         return matrix
 
     def _normalize_measurements(self, measurements):
+        """Return column points, interpreting a 3-by-3 scan as three columns."""
         measurements = self._as_real_array(measurements, "measurements")
         if measurements.ndim == 1:
             if measurements.shape == (0,):
