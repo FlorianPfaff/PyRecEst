@@ -15,18 +15,16 @@ Reference:
 
 from collections.abc import Mapping
 
+import numpy as np
 import pyrecest.backend
 from pyrecest.backend import (  # pylint: disable=no-name-in-module,no-member
     allclose,
     any,
-    arange,
-    argsort,
     asarray,
     copy,
     diag,
     exp,
     eye,
-    flip,
     full,
     isnan,
     linalg,
@@ -37,6 +35,7 @@ from pyrecest.backend import (  # pylint: disable=no-name-in-module,no-member
     real,
     zeros,
 )
+from scipy.linalg import expm_frechet
 from scipy.special import digamma  # pylint: disable=no-name-in-module
 
 from .complex_watson_distribution import ComplexWatsonDistribution
@@ -364,10 +363,8 @@ class BayesianComplexWatsonMixtureModel:
         """
         Compute E_{z ~ cBingham(B_k)}[z^H * A * z] for each A in dyadic_products.
 
-        Approximation:
-        - Large eigenvalue regime (any eigenvalue > 1): use first-order moments of
-          the complex Bingham, computed by numerical differentiation.
-        - Otherwise: assume uniform (E[zz^H] = I/D).
+        Adding a scalar multiple of the identity to B leaves the density
+        unchanged. Only a constant spectrum gives uniform moments.
 
         Args:
             dyadic_products: (D, D, N) complex array of D x D matrices A_n.
@@ -396,20 +393,11 @@ class BayesianComplexWatsonMixtureModel:
             Bk = 0.5 * (B[:, :, k] + B[:, :, k].conj().T)
             eigenvalues, U = linalg.eigh(Bk)
 
-            idx = flip(argsort(eigenvalues), axis=0)
-            Lambda = real(eigenvalues[idx])
-            U = U[:, idx]
-
-            if any(Lambda > 1.0):
-                Lambda_perturbed = Lambda + arange(1, D + 1) * 1e-2
-                Lambda_shifted = Lambda_perturbed - Lambda_perturbed.max()
-                c_diag = asarray(
-                    _complex_bingham_first_order_moments(Lambda_shifted, D),
-                    dtype=complex,
-                )
-                cov_k = U @ diag(c_diag) @ U.conj().T
-            else:
+            if eigenvalues[0] == eigenvalues[-1]:
                 cov_k = eye(D, dtype=complex) / D
+            else:
+                moments = _complex_bingham_first_order_moments(eigenvalues, D)
+                cov_k = U @ diag(asarray(moments, dtype=complex)) @ U.conj().T
 
             cov_vec = cov_k.ravel()
             E[:, k] = real(dp_reshaped.T @ cov_vec.conj())
@@ -423,70 +411,52 @@ class BayesianComplexWatsonMixtureModel:
 
 
 def _complex_bingham_first_order_moments(Lambda_shifted, D):
-    """
-    Compute E[|z_i|^2] for a diagonal complex Bingham with shifted eigenvalues.
-
-    Uses numerical differentiation of log(int_simplex exp(Lambda.s) ds).
-
-    Args:
-        Lambda_shifted: D-dim real array, shifted so max = 0.
-        D (int): Dimension.
-
-    Returns:
-        ndarray: D-dim non-negative real array normalised to sum 1.
-    """
+    """Return E[|z_i|^2] in the input eigenvalue order, for any common shift."""
     if pyrecest.backend.__backend_name__ == "jax":  # pylint: disable=no-member
         raise NotImplementedError(
             "_complex_bingham_first_order_moments is not supported on the JAX backend."
         )
-    # Convert to Python float list to avoid tensor shallow-copy issues (PyTorch)
-    lambda_list = [float(x) for x in asarray(Lambda_shifted, dtype=float)]
-    eps = 1e-5
-    log_F0 = float(pyrecest.backend.log(max(_simplex_integral(lambda_list), 1e-300)))
-    moments = zeros(D)
-    for i in range(D):
-        l_plus = list(lambda_list)  # list() always deep-copies Python floats
-        l_plus[i] += eps
-        log_F_plus = float(pyrecest.backend.log(max(_simplex_integral(l_plus), 1e-300)))
-        moments[i] = (log_F_plus - log_F0) / eps
-
-    total = float(moments.sum())
-    if total > 1e-10:
-        moments = moments / total
-    else:
-        moments = ones(D) / D
-    return moments
+    _, moments = _simplex_log_integral_and_moments(Lambda_shifted)
+    return asarray(moments, dtype=float).reshape(D)
 
 
 def _simplex_integral(Lambda):
-    """
-    Compute int_{standard simplex} exp(Lambda . s) ds.
+    """Integrate exp(Lambda . s) over the standard simplex."""
+    log_integral, _ = _simplex_log_integral_and_moments(Lambda)
+    return float(np.exp(log_integral))
 
-    Uses the partial-fractions / divided-differences formula:
-        I = sum_i exp(Lambda_i) / prod_{j!=i} (Lambda_i - Lambda_j)
 
-    Args:
-        Lambda: D-dim real array of eigenvalues.
+def _simplex_log_integral_and_moments(eigenvalues):
+    """Compute the log simplex integral and its gradient, even at repeated nodes."""
+    values = np.array([float(x) for x in eigenvalues])
+    order = np.argsort(-values)
+    offset = values[order[0]]
+    nodes = values[order] - offset
 
-    Returns:
-        float: Integral value (always positive).
-    """
-    # Convert to Python float list to avoid tensor-backend issues (PyTorch/JAX)
-    lambda_list = [float(x) for x in asarray(Lambda, dtype=float)]
-    D = len(lambda_list)
+    # The integral is the exponential divided difference at the nodes.
+    # For upper bidiagonal T, exp(T)[0, -1] is that divided difference times
+    # the product of its superdiagonal. Scale up to avoid underflow in high
+    # dimensions and at large gaps. Hold the scales fixed when differentiating.
+    scales = np.maximum(len(nodes), -nodes[1:])
+    matrix = np.diag(nodes) + np.diag(scales, 1)
 
-    if D == 1:
-        return float(exp(lambda_list[0]))
-
-    # Tiny perturbation to resolve exact degeneracy
-    lambda_list = [lambda_list[i] + i * 1e-10 for i in range(D)]
-
-    result = 0.0
-    for i in range(D):
-        denom = 1.0
-        for j in range(D):
-            if j != i:
-                denom *= lambda_list[i] - lambda_list[j]
-        if abs(denom) > 1e-300:
-            result += float(exp(lambda_list[i])) / denom
-    return result
+    # By the adjoint identity for the Frechet derivative, one evaluation
+    # gives all diagonal derivatives of exp(T)[0, -1]. They sum to that
+    # entry because the simplex coordinates sum to one.
+    direction = np.zeros_like(matrix)
+    direction[-1, 0] = 1.0
+    # For widely separated nodes, repeated squaring can amplify roundoff
+    # on the diagonal enough to obscure small gaps near the mode. Keep the
+    # initial span below 128 and restore the exact diagonal at each doubling.
+    steps = max(0, int(np.frexp(-nodes[-1])[1]) - 7)
+    exponential, derivative = expm_frechet(np.ldexp(matrix, -steps), direction)
+    for level in range(steps, 0, -1):
+        np.fill_diagonal(exponential, np.exp(np.ldexp(nodes, -level)))
+        derivative = (exponential @ derivative + derivative @ exponential) / 2
+        exponential = exponential @ exponential
+    gradient = derivative.diagonal()
+    total = gradient.sum()
+    log_integral = offset + np.log(total) - np.log(scales).sum()
+    moments = np.empty_like(values)
+    moments[order] = gradient / total
+    return log_integral, moments

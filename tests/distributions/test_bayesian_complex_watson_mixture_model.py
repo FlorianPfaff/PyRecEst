@@ -1,5 +1,7 @@
+import math
 import unittest
 
+import numpy as np
 import numpy.testing as npt
 import pyrecest.backend
 
@@ -46,12 +48,32 @@ class TestSimplexIntegralMixture(unittest.TestCase):
         expected = float(exp(2)) / 2 - float(exp(1)) + 0.5
         self.assertAlmostEqual(float(_simplex_integral(Lambda)), expected, places=5)
 
+    def test_equal_nodes(self):
+        self.assertAlmostEqual(_simplex_integral(zeros(4)), 1.0 / 6.0)
+
 
 @unittest.skipIf(
     pyrecest.backend.__backend_name__ == "jax",  # pylint: disable=no-member
     reason="Not supported on JAX backend",
 )
 class TestComplexBinghamFirstOrderMoments(unittest.TestCase):
+    def test_large_gap_preserves_close_modes(self):
+        # As the last axis loses mass, the first two approach the D=2 case.
+        moments = _complex_bingham_first_order_moments([0.0, -1.0, -1e12], 3)
+        expected = 1.0 / math.expm1(1.0)
+        npt.assert_allclose(moments, [expected, 1.0 - expected, 0.0], atol=2e-12)
+
+    def test_concentrated_high_dimensional_moments(self):
+        # The total mass outside the mode is Gamma(D-1, rate=kappa)
+        # conditioned on [0, 1]. The upper tail here is below machine precision.
+        D, kappa = 99, 1e5
+        spectrum = np.full(D, -kappa)
+        spectrum[0] = 0.0
+        moments = _complex_bingham_first_order_moments(spectrum, D)
+        expected = np.full(D, 1.0 / kappa)
+        expected[0] = 1.0 - (D - 1) / kappa
+        npt.assert_allclose(moments, expected, rtol=1e-7)
+
     def test_uniform_zero_eigenvalues(self):
         D = 3
         Lambda = zeros(D)
@@ -77,6 +99,39 @@ class TestComplexBinghamFirstOrderMoments(unittest.TestCase):
     reason="Not supported on JAX backend",
 )
 class TestQuadraticExpectation(unittest.TestCase):
+    def test_shifted_parameters_match_exact_complex_two_dimensional_moment(self):
+        # Along the mode, |z_1|^2 has density proportional to exp(kappa*x)
+        # on [0, 1]. The mean is the log derivative of expm1(kappa)/kappa.
+        u = np.array([1.0, 1.0j]) / np.sqrt(2.0)
+        A = np.outer(u, u.conj())
+        for kappa in (0.25, 1.0, 10.0, 1000.0):
+            with self.subTest(kappa=kappa):
+                B = kappa * A
+                shifts = (0.0, -kappa, 20.0)
+                params = np.stack([B + c * np.eye(2) for c in shifts], axis=2)
+                result = BayesianComplexWatsonMixtureModel.quadratic_expectation(
+                    A, params
+                )
+                expected = -1.0 / math.expm1(-kappa) - 1.0 / kappa
+                npt.assert_allclose(result, expected, rtol=1e-7, atol=1e-9)
+
+    def test_repeated_eigenspace_has_equal_moments(self):
+        # In C^3 the tilted coordinate has base density 2*(1-x) on [0, 1].
+        kappa = 5.0
+        top = math.expm1(kappa) / (math.expm1(kappa) - kappa) - 2.0 / kappa
+        other = (1.0 - top) / 2.0
+        dyads = np.stack([np.diag(row) for row in np.eye(3)], axis=2)
+        B = np.diag([-kappa, 0.0, -kappa])
+        result = BayesianComplexWatsonMixtureModel.quadratic_expectation(dyads, B)
+        npt.assert_allclose(result[:, 0], [other, top, other], rtol=1e-7)
+
+    def test_scalar_identity_is_uniform_at_any_offset(self):
+        B = np.stack([c * np.eye(3) for c in (-10.0, 0.0, 10.0)], axis=2)
+        result = BayesianComplexWatsonMixtureModel.quadratic_expectation(
+            np.diag([1.0, 0.0, 0.0]), B
+        )
+        npt.assert_allclose(result, 1.0 / 3.0, atol=1e-10)
+
     def test_identity_input_equals_moments_sum(self):
         """E[z^H I z] = E[|z|^2] = 1 by definition."""
         D = 3
