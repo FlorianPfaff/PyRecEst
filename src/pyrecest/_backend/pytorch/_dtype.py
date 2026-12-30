@@ -2,6 +2,7 @@ import functools
 
 import numpy as _np
 import torch as _torch
+from pyrecest._backend import BACKEND_NAME as _BACKEND_NAME
 from pyrecest._backend import _backend_config as _config
 from pyrecest._backend._dtype_utils import (
     _modify_func_default_dtype,
@@ -53,6 +54,10 @@ _FLOAT_TO_COMPLEX_DTYPE = {
 
 _COMPLEX_DTYPES = (complex64, complex128)
 
+# An explicitly requested PyTorch backend inherits the selected backend's
+# precision until the caller chooses a PyTorch-specific default.
+_explicit_default_dtype = None
+
 
 def _dtype_key(value):
     """Return the canonical PyTorch dtype-map key for dtype-like values."""
@@ -81,11 +86,15 @@ def _normalize_torch_dtype(dtype, *, default):
 
 def get_default_dtype():
     """Get the PyTorch backend default floating dtype."""
+    if _explicit_default_dtype is not None:
+        return _explicit_default_dtype
     return _normalize_torch_dtype(_shared_get_default_dtype(), default=float64)
 
 
 def get_default_cdtype():
     """Get the PyTorch backend default complex dtype."""
+    if _explicit_default_dtype is not None:
+        return _FLOAT_TO_COMPLEX_DTYPE[_explicit_default_dtype]
     return _normalize_torch_dtype(_shared_get_default_cdtype(), default=complex128)
 
 
@@ -118,6 +127,7 @@ def set_default_dtype(value):
     value : str or dtype-like
         Floating dtype alias resolving to ``float32`` or ``float64``.
     """
+    global _explicit_default_dtype
     dtype = _normalize_torch_dtype(value, default=None)
     try:
         complex_dtype = _FLOAT_TO_COMPLEX_DTYPE[dtype]
@@ -126,9 +136,15 @@ def set_default_dtype(value):
             "PyTorch default dtype must resolve to torch.float32 or torch.float64."
         ) from exc
 
+    _torch.set_default_dtype(dtype)
+    if _BACKEND_NAME != "pytorch":
+        # Updating the shared defaults would put torch.dtype objects in
+        # NumPy functions such as eye and ones.
+        _explicit_default_dtype = dtype
+        return dtype
+
     _config.DEFAULT_DTYPE = dtype
     _config.DEFAULT_COMPLEX_DTYPE = complex_dtype
-    _torch.set_default_dtype(_config.DEFAULT_DTYPE)
 
     _update_default_dtypes()
 

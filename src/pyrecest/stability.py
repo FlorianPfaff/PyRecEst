@@ -575,25 +575,29 @@ def _patch_jax_triangular_vector_helpers_arraylike_contract() -> None:
             setattr(backend, helper_name, helper)
 
 
-_patch_jax_assignment_numpy_index_contract()
-_patch_pytorch_allclose_device_contract()
-_patch_pytorch_diag_numpy_contract()
-_patch_pytorch_vec_to_diag_numpy_contract()
-_patch_pytorch_triangular_vec_numpy_contract()
-_patch_pytorch_arctan_numpy_contract()
-_patch_pytorch_special_arraylike_contract()
-_patch_pytorch_raw_comparison_arraylike_contract()
-_patch_pytorch_array_equal_equal_nan_contract()
-_patch_pytorch_dot_outer_device_contract()
-_patch_pytorch_matmul_device_contract()
-_patch_pytorch_minmax_device_contract()
-_patch_pytorch_one_hot_scalar_contract()
-_patch_shared_numpy_matrix_helpers_arraylike_contract()
-_patch_pytorch_stack_helpers_device_contract()
-_patch_pytorch_trapezoid_numpy_contract()
-_patch_pytorch_where_device_contract()
-_patch_jax_squeeze_numpy_contract()
-_patch_jax_triangular_vector_helpers_arraylike_contract()
+def _install_pytorch_helpers() -> None:
+    _patch_pytorch_allclose_device_contract()
+    _patch_pytorch_diag_numpy_contract()
+    _patch_pytorch_vec_to_diag_numpy_contract()
+    _patch_pytorch_triangular_vec_numpy_contract()
+    _patch_pytorch_arctan_numpy_contract()
+    _patch_pytorch_special_arraylike_contract()
+    _patch_pytorch_raw_comparison_arraylike_contract()
+    _patch_pytorch_array_equal_equal_nan_contract()
+    _patch_pytorch_dot_outer_device_contract()
+    _patch_pytorch_matmul_device_contract()
+    _patch_pytorch_minmax_device_contract()
+    _patch_pytorch_one_hot_scalar_contract()
+    _patch_pytorch_stack_helpers_device_contract()
+    _patch_pytorch_trapezoid_numpy_contract()
+    _patch_pytorch_where_device_contract()
+
+
+def _install_jax_helpers() -> None:
+    _patch_jax_assignment_numpy_index_contract()
+    _patch_jax_squeeze_numpy_contract()
+    _patch_jax_triangular_vector_helpers_arraylike_contract()
+
 
 P = ParamSpec("P")
 R = TypeVar("R")

@@ -1,6 +1,7 @@
 import math as _math
 import operator as _operator
 import os as _os
+import sys as _sys
 
 import numpy as _np
 from numpy import pi
@@ -43,12 +44,15 @@ def _normalize_size_axis(axis):
         raise TypeError("an integer is required") from exc
 
 
+def _is_boolean_axis(value):
+    return isinstance(value, _AXIS_FLAG_TYPES) or str(
+        getattr(value, "dtype", "")
+    ).lower() in {"bool", "bool_", "torch.bool"}
+
+
 def _normalize_diagonal_integer(value):
     """Return NumPy-style integer scalar arguments for stricter tensor APIs."""
-    if isinstance(value, _AXIS_FLAG_TYPES):
-        raise TypeError("an integer is required")
-    dtype = getattr(value, "dtype", None)
-    if dtype is not None and str(dtype).lower() in {"bool", "bool_", "torch.bool"}:
+    if _is_boolean_axis(value):
         raise TypeError("an integer is required")
     try:
         return _operator.index(value)
@@ -78,16 +82,18 @@ def size(x, axis=None):
 
 
 def _normalize_reduction_axes(axis, ndim_value):
-    if isinstance(axis, _AXIS_FLAG_TYPES):
-        raise TypeError("axis must be an integer or a sequence of integers")
+    message = "axis must be an integer or a sequence of integers"
+    if _is_boolean_axis(axis):
+        raise TypeError(message)
     try:
         axis_index = _operator.index(axis)
     except TypeError:
         if getattr(axis, "shape", None) == ():
-            raise TypeError("axis must be an integer or a sequence of integers")
+            raise TypeError(message)
         axes = tuple(axis)
-        if any(isinstance(axis_index, _AXIS_FLAG_TYPES) for axis_index in axes):
-            raise TypeError("axis must be an integer or a sequence of integers")
+        if any(_is_boolean_axis(item) for item in axes):
+            raise TypeError(message)
+        axes = tuple(_operator.index(item) for item in axes)
     else:
         axes = (axis_index,)
 
@@ -280,9 +286,9 @@ def _active_backend_name():
 
 
 def _torch_module_for_values(*values):
-    try:
-        _torch = __import__("torch")
-    except ModuleNotFoundError:
+    # A tensor input or active PyTorch backend already requires a loaded torch.
+    _torch = _sys.modules.get("torch")
+    if _torch is None:
         return None
 
     if _active_backend_name() == "pytorch" or any(

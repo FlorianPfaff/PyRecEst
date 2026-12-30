@@ -603,16 +603,19 @@ def _patch_get_slice_arraylike_contract() -> None:
     backend.get_slice = get_slice
 
 
-_patch_pytorch_assignment_scalar_tensor_indices()
-_patch_pytorch_diag_numpy_contract()
-_patch_pytorch_broadcast_arrays_numpy_contract()
-_patch_pytorch_round_numpy_contract()
-_patch_raw_pytorch_conj_numpy_contract()
-_patch_pytorch_special_numpy_contract()
-_patch_pytorch_stack_helpers_numpy_contract()
-_patch_pytorch_reduction_axis_numpy_contract()
-_patch_raw_pytorch_comparison_numpy_contract()
-_patch_raw_pytorch_isclose_equal_nan_contract()
+def _install_pytorch_tools() -> None:
+    _patch_pytorch_assignment_scalar_tensor_indices()
+    _patch_pytorch_diag_numpy_contract()
+    _patch_pytorch_broadcast_arrays_numpy_contract()
+    _patch_pytorch_round_numpy_contract()
+    _patch_raw_pytorch_conj_numpy_contract()
+    _patch_pytorch_special_numpy_contract()
+    _patch_pytorch_stack_helpers_numpy_contract()
+    _patch_pytorch_reduction_axis_numpy_contract()
+    _patch_raw_pytorch_comparison_numpy_contract()
+    _patch_raw_pytorch_isclose_equal_nan_contract()
+
+
 _patch_get_slice_arraylike_contract()
 
 

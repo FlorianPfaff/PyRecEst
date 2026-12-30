@@ -147,6 +147,3 @@ def patch_argsort_stability_contract() -> None:
     raw_pytorch.argsort = argsort
     if getattr(backend, "__backend_name__", None) == "pytorch":
         backend.argsort = argsort
-
-
-patch_argsort_stability_contract()

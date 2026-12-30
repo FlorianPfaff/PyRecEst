@@ -672,20 +672,24 @@ def _patch_jax_take_out_contract() -> None:
         backend.take = take
 
 
-_patch_raw_pytorch_assignment_scalar_tensor_indices()
-_patch_pytorch_dtype_promotion_contract()
-_patch_pytorch_asarray_numpy_contract()
-_patch_pytorch_dot_numpy_contract()
-_patch_pytorch_outer_numpy_contract()
-_patch_pytorch_kron_numpy_contract()
-_patch_pytorch_copy_numpy_contract()
-_patch_pytorch_broadcast_arrays_numpy_contract()
-_patch_pytorch_clip_numpy_contract()
-_patch_pytorch_isclose_device_contract()
-_patch_pytorch_broadcast_to_numpy_contract()
-_patch_jax_outer_numpy_contract()
-_patch_jax_one_hot_backend_contract()
-_patch_jax_take_out_contract()
+def _install_pytorch_support() -> None:
+    _patch_raw_pytorch_assignment_scalar_tensor_indices()
+    _patch_pytorch_dtype_promotion_contract()
+    _patch_pytorch_asarray_numpy_contract()
+    _patch_pytorch_dot_numpy_contract()
+    _patch_pytorch_outer_numpy_contract()
+    _patch_pytorch_kron_numpy_contract()
+    _patch_pytorch_copy_numpy_contract()
+    _patch_pytorch_broadcast_arrays_numpy_contract()
+    _patch_pytorch_clip_numpy_contract()
+    _patch_pytorch_isclose_device_contract()
+    _patch_pytorch_broadcast_to_numpy_contract()
+
+
+def _install_jax_support() -> None:
+    _patch_jax_outer_numpy_contract()
+    _patch_jax_one_hot_backend_contract()
+    _patch_jax_take_out_contract()
 
 
 def get_backend_support(

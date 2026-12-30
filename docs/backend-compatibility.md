@@ -9,6 +9,11 @@ from pyrecest.backend import array, diag
 from pyrecest.filters import KalmanFilter
 ```
 
+NumPy is the default backend. Importing `pyrecest` with NumPy selected leaves
+PyTorch, JAX and autograd unloaded, even when they are installed. Selecting an
+optional backend loads its own dependencies. Backend selection lasts for the
+life of the Python process.
+
 Set `PYRECEST_BACKEND` before Python imports `pyrecest`:
 
 ```bash

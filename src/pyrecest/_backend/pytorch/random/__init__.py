@@ -8,6 +8,8 @@ from pathlib import Path as _Path
 
 import numpy as _np
 
+from .._dtype import get_default_dtype as _get_default_dtype
+
 _LEGACY_MODULE_NAME = __name__.rsplit(".", 1)[0] + "._random_legacy"
 _LEGACY_PATH = _Path(__file__).resolve().parent.parent / "random.py"
 _LEGACY_SPEC = _importlib_util.spec_from_file_location(
@@ -107,7 +109,7 @@ def _promoted_multivariate_normal_dtype(*values):
             if promoted_dtype is None
             else torch.promote_types(promoted_dtype, value_dtype)
         )
-    return promoted_dtype or torch.get_default_dtype()
+    return promoted_dtype or _get_default_dtype()
 
 
 _LEGACY._floating_distribution_dtype = _promoted_multivariate_normal_dtype
