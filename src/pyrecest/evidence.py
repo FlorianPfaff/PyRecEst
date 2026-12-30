@@ -228,9 +228,6 @@ try:
         patch_pytorch_repeat_numpy_contract as _patch_pytorch_repeat_numpy_contract,
     )
     from pyrecest._backend_runtime_patches import (
-        patch_pytorch_searchsorted_contract as _patch_pytorch_searchsorted_contract,
-    )
-    from pyrecest._backend_runtime_patches import (
         patch_pytorch_take_axis_contract as _patch_pytorch_take_axis_contract,
     )
     from pyrecest._backend_runtime_patches import (
@@ -264,7 +261,6 @@ else:
     _patch_pytorch_close_equal_nan_device_contract()
     _patch_pytorch_repeat_numpy_contract()
     _patch_pytorch_edge_pad_contract()
-    _patch_pytorch_searchsorted_contract()
     _patch_raw_pytorch_reduction_alias_contract()
     _patch_pytorch_take_axis_contract()
     _patch_pytorch_transpose_boolean_axes_contract()

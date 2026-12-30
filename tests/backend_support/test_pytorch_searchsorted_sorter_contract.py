@@ -10,7 +10,6 @@ def _searchsorted_sorter_validation_code(target_module):
     return f"""
 import numpy as np
 import torch
-import pyrecest.evidence  # noqa: F401 ensure runtime backend patches are installed
 import pyrecest.backend as backend
 import pyrecest._backend.pytorch as raw_pytorch
 

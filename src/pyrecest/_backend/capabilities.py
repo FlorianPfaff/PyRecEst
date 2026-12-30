@@ -19,9 +19,7 @@ BACKEND_CAPABILITIES: Final = {
         "partial": {},
     },
     "pytorch": {
-        "unsupported": {
-            "": ("searchsorted",),
-        },
+        "unsupported": {},
         "bridged": {
             "linalg": {
                 "sqrtm": "SciPy bridge; not differentiable through the bridge.",
@@ -31,6 +29,9 @@ BACKEND_CAPABILITIES: Final = {
             },
         },
         "partial": {
+            "": {
+                "searchsorted": "Supports real inputs with NumPy ordering and a one-dimensional integer sorter.",
+            },
             "linalg": {
                 "solve_sylvester": "Uses native fast paths and falls back to SciPy.",
             },
