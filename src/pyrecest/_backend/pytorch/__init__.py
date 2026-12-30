@@ -59,7 +59,6 @@ from torch import (  # The ones below are for pyrecest; For Riemannian score-bas
     roll,
     round,
     scatter_add,
-    searchsorted,
     stack,
     trapezoid,
     triu,
@@ -94,6 +93,7 @@ from ._dtype import (
     is_floating,
     set_default_dtype,
 )
+from ._searchsorted import searchsorted
 
 _DTYPES = {
     int32: 0,
@@ -103,13 +103,6 @@ _DTYPES = {
     complex64: 4,
     complex128: 5,
 }
-
-
-def _raise_not_implemented_error(*args, **kwargs):
-    raise NotImplementedError
-
-
-searchsorted = _raise_not_implemented_error
 
 
 abs = _box_unary_scalar(target=_torch.abs)

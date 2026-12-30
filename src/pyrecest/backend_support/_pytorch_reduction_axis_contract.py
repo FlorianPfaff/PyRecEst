@@ -5,9 +5,6 @@ from __future__ import annotations
 from operator import index as _operator_index
 
 import numpy as np
-from pyrecest.backend_support._pytorch_searchsorted_sorter_contract import (
-    patch_pytorch_searchsorted_sorter_contract as _patch_pytorch_searchsorted_sorter_contract,
-)
 from pyrecest.backend_support._pytorch_split_index_contract import (
     patch_pytorch_split_index_contract as _patch_pytorch_split_index_contract,
 )
@@ -182,7 +179,6 @@ def _wrap_boolean_axis_dim_reduction(helper, torch_module):
 def patch_pytorch_reduction_axis_contract() -> None:
     """Normalize raw/public PyTorch axes to match the NumPy-style facade."""
 
-    _patch_pytorch_searchsorted_sorter_contract()
     _patch_pytorch_split_index_contract()
 
     try:
