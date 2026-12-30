@@ -171,7 +171,6 @@ def _patch_pytorch_one_hot_integer_label_facade() -> None:
 _patch_shared_numpy_copy_facade()
 _patch_shared_numpy_squeeze_facade()
 _patch_set_diag_arraylike_facade()
-_patch_pytorch_one_hot_integer_label_facade()
 
 
 def _patch_pytorch_comparison_facade() -> None:
@@ -549,14 +548,20 @@ def _patch_jax_matmul_out_facade() -> None:
     backend.matmul = matmul
 
 
-_patch_pytorch_comparison_facade()
-_patch_pytorch_clip_facade()
-_patch_pytorch_stack_helpers_facade()
-_patch_pytorch_linear_helpers_facade()
-_patch_raw_pytorch_cumulative_facade()
-_patch_raw_pytorch_trace_facade()
-_patch_jax_std_out_facade()
-_patch_jax_matmul_out_facade()
+def _patch_pytorch_facade() -> None:
+    _patch_pytorch_one_hot_integer_label_facade()
+    _patch_pytorch_comparison_facade()
+    _patch_pytorch_clip_facade()
+    _patch_pytorch_stack_helpers_facade()
+    _patch_pytorch_linear_helpers_facade()
+    _patch_raw_pytorch_cumulative_facade()
+    _patch_raw_pytorch_trace_facade()
+
+
+def _patch_jax_facade() -> None:
+    _patch_jax_std_out_facade()
+    _patch_jax_matmul_out_facade()
+
 
 from pyrecest.backend_support import (  # noqa: E402,F401
     backend_support,
@@ -588,6 +593,12 @@ from pyrecest.stability import (  # noqa: E402,F401
     iter_public_api_status,
     stability,
 )
+
+from pyrecest._backend._contracts import (
+    install_backend_contracts as _install_backend_contracts,
+)  # noqa: E402
+
+_install_backend_contracts(pyrecest.backend.__backend_name__)
 
 try:
     __version__ = version("pyrecest")

@@ -267,8 +267,3 @@ def _patch_rectangular_jax_triangular_vector_contract() -> None:
         setattr(raw_jax, helper_name, helper)
         if active_jax_backend:
             setattr(backend, helper_name, helper)
-
-
-_patch_pytorch_triangular_indices_numpy_contract()
-_patch_rectangular_pytorch_triangular_vector_contract()
-_patch_rectangular_jax_triangular_vector_contract()

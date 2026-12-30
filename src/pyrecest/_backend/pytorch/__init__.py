@@ -71,6 +71,7 @@ from torch import (  # The ones below are for pyrecest; For Riemannian score-bas
 from torch.special import gammaln
 from torch.special import gammaln as _gammaln
 
+from .. import _configure_raw_backend
 from .._backend_config import pytorch_atol as atol
 from .._backend_config import pytorch_rtol as rtol
 from . import autodiff  # NOQA
@@ -1736,3 +1737,6 @@ def imag(a):
 
 def unique(ar, axis=None):
     return _torch.unique(array(ar), dim=axis)
+
+
+_configure_raw_backend("pytorch")

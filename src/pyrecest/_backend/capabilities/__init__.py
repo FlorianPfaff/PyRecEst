@@ -121,9 +121,6 @@ def _patch_pytorch_dot_outer_device_contract() -> None:
         backend.outer = outer
 
 
-_patch_pytorch_dot_outer_device_contract()
-
-
 def get_unsupported_functions(
     backend_name: str, module_name: str = ""
 ) -> tuple[str, ...]:

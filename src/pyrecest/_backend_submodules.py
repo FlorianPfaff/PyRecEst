@@ -691,11 +691,7 @@ def _adapt_pytorch_cross_contract(backend: ModuleType) -> None:
         setattr(backend, "cross", cross)
 
 
-def register_backend_submodules(backend: ModuleType | None = None) -> None:
-    """Register virtual backend submodules for standard import statements."""
-    if backend is None:
-        import pyrecest.backend as backend  # pylint: disable=import-outside-toplevel
-
+def _adapt_pytorch_contracts(backend: ModuleType) -> None:
     _adapt_raw_pytorch_copy_contract(backend)
     _adapt_cumulative_out_contract(backend)
     _adapt_pytorch_allclose_keyword_contract(backend)
@@ -707,6 +703,12 @@ def register_backend_submodules(backend: ModuleType | None = None) -> None:
     _adapt_pytorch_transpose_contract(backend)
     _adapt_pytorch_reduction_alias_contract(backend)
     _adapt_pytorch_cross_contract(backend)
+
+
+def register_backend_submodules(backend: ModuleType | None = None) -> None:
+    """Register virtual backend submodules for standard import statements."""
+    if backend is None:
+        import pyrecest.backend as backend  # pylint: disable=import-outside-toplevel
 
     backend.__path__ = getattr(backend, "__path__", [])
     backend_spec = getattr(backend, "__spec__", None)

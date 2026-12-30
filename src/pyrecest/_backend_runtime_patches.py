@@ -579,9 +579,3 @@ def patch_pytorch_take_axis_contract() -> None:
     raw_pytorch.take = take
     if active_pytorch_backend:
         backend.take = take
-
-
-patch_jax_take_arraylike_contract()
-patch_pytorch_array_from_sparse_assignment_contract()
-patch_pytorch_assignment_uint8_index_contract()
-patch_pytorch_take_axis_contract()

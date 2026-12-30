@@ -212,26 +212,6 @@ _PYTORCH_ARGSORT_DEFAULT_AXIS: Final = object()
 _JAX_ARGSORT_DEFAULT_AXIS: Final = object()
 
 
-def _patch_jax_backend_contracts() -> None:
-    try:
-        from pyrecest.backend_support._jax_random_empty_contract import (  # pylint: disable=import-outside-toplevel
-            patch_jax_randint_empty_size_contract,
-        )
-    except ModuleNotFoundError:  # pragma: no cover - backend support may be unavailable
-        return
-    patch_jax_randint_empty_size_contract()
-
-
-def _patch_random_backend_contracts() -> None:
-    try:
-        from pyrecest.backend_support._random_uniform_empty_contract import (  # pylint: disable=import-outside-toplevel
-            patch_random_uniform_empty_bounds_contract,
-        )
-    except ModuleNotFoundError:  # pragma: no cover - backend support may be unavailable
-        return
-    patch_random_uniform_empty_bounds_contract()
-
-
 def _normalize_pytorch_argsort_axis(axis, torch_module) -> int:
     """Return one NumPy-style argsort axis without bool-as-int coercion."""
     if isinstance(axis, bool):
@@ -401,12 +381,6 @@ def _patch_pytorch_argsort_contracts() -> None:
     raw_pytorch.argsort = argsort
     if getattr(backend, "__backend_name__", None) == "pytorch":
         backend.argsort = argsort
-
-
-_patch_jax_backend_contracts()
-_patch_random_backend_contracts()
-_patch_jax_argsort_contracts()
-_patch_pytorch_argsort_contracts()
 
 
 def get_unsupported_functions(

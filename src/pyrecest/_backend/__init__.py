@@ -23,6 +23,18 @@ def get_backend_name():
 BACKEND_NAME = get_backend_name()
 
 
+def _configure_raw_backend(name: str) -> None:
+    """Apply compatibility wrappers when users explicitly load another backend.
+
+    The selected backend is imported while building the public facade. Its
+    wrappers must wait until the facade exists, so pyrecest installs them later.
+    """
+    if name != BACKEND_NAME:
+        from ._contracts import install_backend_contracts
+
+        install_backend_contracts(name)
+
+
 BACKEND_ATTRIBUTES = {
     "": [
         # Types

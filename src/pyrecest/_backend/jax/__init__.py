@@ -176,6 +176,7 @@ from jax.scipy.integrate import trapezoid
 from jax.scipy.integrate import trapezoid as trapz
 from jax.scipy.special import erf, gamma, gammaln, polygamma
 
+from .. import _configure_raw_backend
 from .._backend_config import jax_atol as atol
 from .._backend_config import jax_rtol as rtol
 from . import fft  # For PyRecEst
@@ -731,3 +732,6 @@ def mat_from_diag_triu_tril(diag, tri_upp, tri_low):
     matrix = matrix.at[..., j, k].set(tri_upp)
     matrix = matrix.at[..., k, j].set(tri_low)
     return matrix
+
+
+_configure_raw_backend("jax")

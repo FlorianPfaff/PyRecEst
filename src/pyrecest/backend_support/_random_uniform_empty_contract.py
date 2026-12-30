@@ -2,19 +2,7 @@
 
 from __future__ import annotations
 
-import os
-
-
-def _patch_pytorch_copy_export_contract() -> None:
-    """Keep the PyTorch package-level ``copy`` export synchronized."""
-
-    try:
-        from pyrecest.backend_support._pytorch_copy_export_contract import (  # pylint: disable=import-outside-toplevel
-            patch_pytorch_copy_export_contract,
-        )
-    except ModuleNotFoundError:  # pragma: no cover - backend support may be unavailable
-        return
-    patch_pytorch_copy_export_contract()
+from importlib import import_module
 
 
 def _shape_has_no_samples(shape) -> bool:
@@ -48,21 +36,14 @@ def _patch_shared_numpy_uniform_empty_bounds_contract() -> None:
     except ModuleNotFoundError:  # pragma: no cover - shared backend should exist
         return
 
-    try:
-        import pyrecest._backend.numpy.random as numpy_random  # pylint: disable=import-outside-toplevel
-    except ModuleNotFoundError:  # pragma: no cover - NumPy backend may be unavailable
-        numpy_random = None
-    try:
-        import pyrecest._backend.autograd.random as autograd_random  # pylint: disable=import-outside-toplevel
-    except ModuleNotFoundError:  # pragma: no cover - Autograd backend is optional
-        autograd_random = None
-
+    raw_backend_random = import_module(
+        f"pyrecest._backend.{backend.__backend_name__}.random"
+    )
     original_uniform = getattr(raw_random, "uniform", None)
     if original_uniform is None:
         return
     if getattr(original_uniform, "_pyrecest_empty_bounds_contract", False):
-        if getattr(backend, "__backend_name__", None) in {"autograd", "numpy"}:
-            backend.random.uniform = original_uniform
+        raw_backend_random.uniform = backend.random.uniform = original_uniform
         return
 
     def _empty_result(low, high, size, args, kwargs):
@@ -110,12 +91,7 @@ def _patch_shared_numpy_uniform_empty_bounds_contract() -> None:
     uniform.__doc__ = getattr(original_uniform, "__doc__", None)
     uniform._pyrecest_empty_bounds_contract = True
     raw_random.uniform = uniform
-    if numpy_random is not None:
-        numpy_random.uniform = uniform
-    if autograd_random is not None:
-        autograd_random.uniform = uniform
-    if getattr(backend, "__backend_name__", None) in {"autograd", "numpy"}:
-        backend.random.uniform = uniform
+    raw_backend_random.uniform = backend.random.uniform = uniform
 
 
 def _patch_pytorch_uniform_empty_bounds_contract() -> None:
@@ -269,14 +245,3 @@ def _patch_jax_uniform_empty_bounds_contract() -> None:
     raw_random.uniform = uniform
     if getattr(backend, "__backend_name__", None) == "jax":
         backend.random.uniform = uniform
-
-
-def patch_random_uniform_empty_bounds_contract() -> None:
-    """Patch random uniform empty-bound compatibility for optional backends."""
-
-    _patch_pytorch_copy_export_contract()
-    backend_name = os.environ.get("PYRECEST_BACKEND", "numpy")
-    if backend_name in {"autograd", "numpy"}:
-        _patch_shared_numpy_uniform_empty_bounds_contract()
-    _patch_pytorch_uniform_empty_bounds_contract()
-    _patch_jax_uniform_empty_bounds_contract()
