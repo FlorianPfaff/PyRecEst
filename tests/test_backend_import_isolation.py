@@ -32,10 +32,12 @@ class BrokenStack:
 sys.meta_path.insert(0, BrokenStack())
 import pyrecest.backend as xp
 from pyrecest import format_backend_support_markdown
+from pyrecest._backend import _common
 from pyrecest.evidence import EvidenceComputationMode
 
 assert xp.__backend_name__ == {backend!r}
 assert xp.to_numpy(xp.array([1., 2.])).tolist() == [1., 2.]
+assert float(_common.min([2., 1.])) == 1.
 assert "BackendFacade" in format_backend_support_markdown()
 assert attempts == []
 assert unused.isdisjoint(sys.modules)
