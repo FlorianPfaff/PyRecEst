@@ -48,6 +48,37 @@ assert unused.isdisjoint(sys.modules)
 
 
 @pytest.mark.backend_portable
+def test_explicit_pytorch_precision_does_not_change_numpy_defaults():
+    if find_spec("torch") is None:
+        pytest.skip("torch is not installed")
+    result = run_backend_code(
+        "numpy",
+        """
+import numpy as np
+import pyrecest.backend as xp
+import torch
+from pyrecest.backends import get_backend
+
+torch.set_default_dtype(torch.float32)
+raw = get_backend("pytorch")
+assert raw.get_default_dtype() == torch.float64
+assert raw.random.multivariate_normal([0.], [[1.]], size=1).dtype == torch.float64
+assert torch.get_default_dtype() == torch.float32
+
+for dtype in (torch.float32, torch.float64):
+    raw.set_default_dtype(dtype)
+    assert raw.get_default_dtype() == dtype
+    assert raw.random.multivariate_normal([0.], [[1.]], size=1).dtype == dtype
+    assert xp.get_default_dtype() == np.float64
+    assert xp.get_default_cdtype() == np.complex128
+    assert xp.eye(2).dtype == xp.ones(2).dtype == np.float64
+""",
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.backend_portable
 @pytest.mark.parametrize(
     ("backend", "dependency", "check"),
     [
