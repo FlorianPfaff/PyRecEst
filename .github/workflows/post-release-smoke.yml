@@ -1,10 +1,18 @@
 name: Post-release install smoke test
 
 on:
-  release:
-    types:
-      - published
+  workflow_call:
+    inputs:
+      version:
+        description: "Exact version uploaded to PyPI"
+        required: true
+        type: string
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to install (defaults to the latest PyPI version)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -15,40 +23,38 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     steps:
-      - name: Resolve version
-        id: version
-        shell: bash
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          VERSION="${RELEASE_TAG}"
-          if [ -z "${VERSION}" ]; then
-            VERSION="$(gh release view --repo "${GITHUB_REPOSITORY}" --json tagName --jq '.tagName')"
-          fi
-          if [ -z "${VERSION}" ]; then
-            echo "Could not resolve release tag for post-release smoke test." >&2
-            exit 1
-          fi
-          VERSION="${VERSION#v}"
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
 
       - name: Install released wheel from PyPI
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "pyrecest==${{ steps.version.outputs.version }}"
+          VERSION="${VERSION#v}"
+          if [[ -z "$VERSION" ]]; then
+            VERSION=$(python -c 'import json, urllib.request; print(json.load(urllib.request.urlopen("https://pypi.org/pypi/pyrecest/json", timeout=30))["info"]["version"])')
+          fi
+          # A new upload can take a moment to reach the simple index.
+          for delay in 0 10 20 40 60; do
+            sleep "$delay"
+            if python -m pip install --no-cache-dir --only-binary=pyrecest "pyrecest==$VERSION"; then
+              python -c 'import importlib.metadata, sys; assert importlib.metadata.version("pyrecest") == sys.argv[1]' "$VERSION"
+              exit 0
+            fi
+          done
+          exit 1
 
       - name: Import and run minimal Kalman smoke test
         run: |
           pyrecest info
           python - <<'PY'
+          import numpy as np
           from pyrecest.backend import array, diag
           from pyrecest.filters import KalmanFilter
 
@@ -56,5 +62,6 @@ jobs:
           kf.predict_linear(array([[1.0, 1.0], [0.0, 1.0]]), diag(array([0.05, 0.01])))
           kf.update_linear(array([0.9]), array([[1.0, 0.0]]), array([[0.25]]))
           estimate = kf.get_point_estimate()
+          np.testing.assert_allclose(estimate, [0.9108695652, 0.9565217391])
           print("estimate", estimate)
           PY
