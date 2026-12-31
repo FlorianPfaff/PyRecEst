@@ -93,14 +93,16 @@ class VonMisesDistribution(AbstractCircularDistribution):
         return self._norm_const
 
     def pdf(self, xs):
+        return exp(self.ln_pdf(xs))
+
+    def ln_pdf(self, xs):
+        """Evaluate the log density without exponentiating the tails."""
         xs = array(xs)
-        if not getattr(self, "_norm_const_is_explicit", False):
-            p = exp(self.kappa * (cos(xs - self.mu) - 1.0)) / (
-                2.0 * pi * ive(0, self.kappa)
-            )
-        else:
-            p = exp(self.kappa * cos(xs - self.mu)) / self.norm_const
-        return p
+        if getattr(self, "_norm_const_is_explicit", False):
+            return self.kappa * cos(xs - self.mu) - log(array(self.norm_const))
+        return self.kappa * (cos(xs - self.mu) - 1.0) - log(
+            array(2.0 * pi * ive(0, self.kappa))
+        )
 
     def sample(self, n):
         """Draw samples from the von Mises distribution."""
@@ -279,29 +281,18 @@ class VonMisesDistribution(AbstractCircularDistribution):
         return result
 
     def trigonometric_moment(self, n: int):
-        n = _validate_moment_order(n)
-        if n in (0, 1, 2):
-            return self.trigonometric_moment_analytic(n)
-        return self.trigonometric_moment_numerical(n)
+        return self.trigonometric_moment_analytic(n)
 
     def trigonometric_moment_analytic(self, n: int):
+        """Compute any integer moment using scaled modified Bessel functions."""
         n = _validate_moment_order(n)
         if n == 0:
-            m = array(1.0 + 0.0j)
-        elif self.kappa == 0.0:
-            m = array(0.0 + 0.0j)
-        elif n == 1:
-            m = VonMisesDistribution.besselratio(0, self.kappa) * exp(1j * n * self.mu)
-        elif n == 2:
-            m = (
-                VonMisesDistribution.besselratio(0, self.kappa)
-                * VonMisesDistribution.besselratio(1, self.kappa)
-                * exp(1j * n * self.mu)
-            )
-        else:
-            raise NotImplementedError("Not implemented")
-
-        return m
+            return array(1.0 + 0.0j)
+        if self.kappa == 0.0:
+            return array(0.0 + 0.0j)
+        order = n if n > 0 else -n
+        magnitude = ive(order, self.kappa) / ive(0, self.kappa)
+        return magnitude * exp(1j * n * self.mu)
 
     @classmethod
     def from_moment(cls, m):

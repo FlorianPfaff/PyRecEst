@@ -212,13 +212,17 @@ class VonMisesFisherDistribution(AbstractHypersphericalDistribution):
             Unit-vector evaluation point or batch of points in the embedding
             space.
         """
+        return exp(self.ln_pdf(xs))
+
+    def ln_pdf(self, xs):
+        """Evaluate the log density at unit vectors, including the antipode."""
         xs = array(xs)
         if xs.ndim == 0 or xs.shape[-1] != self.input_dim:
             raise ValueError(
                 f"xs must have trailing dimension {self.input_dim}, got {xs.shape}."
             )
 
-        return exp(self._log_scaled_normalization + self.kappa * (xs @ self.mu - 1.0))
+        return self._log_scaled_normalization + self.kappa * (xs @ self.mu - 1.0)
 
     def mean_direction(self):
         """Return the unit mean direction with shape ``(d,)``."""

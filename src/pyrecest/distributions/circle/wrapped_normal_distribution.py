@@ -1,4 +1,4 @@
-from math import isfinite
+from math import ceil, isfinite, tau
 from numbers import Integral
 from operator import index as _operator_index
 from typing import Union
@@ -93,18 +93,29 @@ class WrappedNormalDistribution(
     def scalar_mu(self):
         return squeeze(self.mu)
 
+    @classmethod
+    def _wrap_count(cls, order, sigma):
+        """Return the requested order, or None for the uniform limit."""
+        if order is not None:
+            return _validate_series_order(order)
+        if sigma > cls.MAX_SIGMA_BEFORE_UNIFORM:
+            return None
+        # Both the mean and evaluation point are reduced to one period.
+        # The nearest omitted image is at least order * tau away.
+        return ceil(9 * float(sigma) / tau)
+
     # pylint: disable=too-many-locals
-    def pdf(self, xs, m: Union[int, int32, int64] = 3):
-        m = _validate_series_order(m)
+    def pdf(self, xs, m: Union[int, int32, int64, None] = None):
+        """Evaluate the density with automatic truncation or m wraps per side."""
         sigma = self.sigma
         mu = self.scalar_mu
         if sigma <= 0:
             raise ValueError(f"sigma must be >0, but received {sigma}.")
+        m = self._wrap_count(m, sigma)
         xs = array(xs)
         if ndim(xs) == 0:
             xs = array([xs])
-        # check if sigma is large and return uniform distribution in this case
-        if sigma > self.MAX_SIGMA_BEFORE_UNIFORM:
+        if m is None:
             return (1.0 / (2.0 * pi) * ones(xs.shape[0])).squeeze()
         x = mod(xs, 2.0 * pi)
         x = where(x < 0, x + 2.0 * pi, x)
@@ -154,7 +165,7 @@ class WrappedNormalDistribution(
                 # The accumulated density is positive and may keep changing by
                 # tiny floating-point amounts for a long time. Stop based on the
                 # latest wrapped contribution instead.
-                return logical_and(any(last_increment > 1e-10), i <= m)
+                return logical_and(any(last_increment > 1e-16), i <= m)
 
             initial_val = (
                 1,
@@ -171,14 +182,17 @@ class WrappedNormalDistribution(
         self,
         xs,
         starting_point: float = 0.0,
-        n_wraps: Union[int, int32, int64] = 10,
+        n_wraps: Union[int, int32, int64, None] = None,
     ):
-        n_wraps = _validate_series_order(n_wraps)
+        """Integrate from starting_point with automatic or fixed wrap count."""
         mu = self.scalar_mu
         sigma = self.sigma
+        n_wraps = self._wrap_count(n_wraps, sigma)
         starting_point = _validate_finite_scalar(starting_point, "starting_point")
         starting_point = mod(starting_point, 2 * pi)
-        xs = mod(xs, 2 * pi)
+        xs = mod(array(xs), 2 * pi)
+        if n_wraps is None:
+            return squeeze(mod(xs - starting_point, 2 * pi) / (2 * pi))
 
         def ncdf(from_, to):
             return (
