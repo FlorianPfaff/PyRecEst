@@ -1,34 +1,13 @@
 from __future__ import annotations
 
-from numbers import Integral
 from typing import Any
 
 # pylint: disable=no-name-in-module,no-member,too-many-arguments,too-many-locals,protected-access
 import numpy as np
+from pyrecest._validation import _as_positive_integer
 from pyrecest.backend import array, diag, linalg, mean, zeros
 
 from .mem_qkf_tracker import MEMQKFTracker
-
-
-def _as_positive_integer(value, name: str) -> int:
-    if isinstance(value, bool):
-        raise ValueError(f"{name} must be a positive integer")
-    try:
-        value_array = array(value)
-        if value_array.shape != ():
-            raise ValueError(f"{name} must be a scalar integer")
-        scalar = value_array.item()
-    except AttributeError:
-        scalar = value
-    except TypeError as exc:
-        raise ValueError(f"{name} must be a positive integer") from exc
-
-    if isinstance(scalar, bool) or not isinstance(scalar, Integral):
-        raise ValueError(f"{name} must be a positive integer")
-    integer = int(scalar)
-    if integer <= 0:
-        raise ValueError(f"{name} must be a positive integer")
-    return integer
 
 
 class IteratedBatchMEMQKFTracker(MEMQKFTracker):

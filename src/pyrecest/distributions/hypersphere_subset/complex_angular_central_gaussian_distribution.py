@@ -1,5 +1,6 @@
 # pylint: disable=redefined-builtin,no-name-in-module,no-member
 import numpy as np
+from pyrecest._validation import _to_python_bool
 from pyrecest.backend import (
     abs,
 )
@@ -23,15 +24,6 @@ from pyrecest.backend import (
     sum,
     transpose,
 )
-
-
-def _to_python_bool(value):
-    """Convert scalar backend boolean values to Python ``bool``."""
-    if isinstance(value, bool):
-        return value
-    if hasattr(value, "item"):
-        return bool(value.item())
-    return bool(value)
 
 
 def _validate_positive_sample_count(n) -> int:

@@ -7,6 +7,7 @@ import numpy as np
 import pyrecest.backend
 
 # pylint: disable=no-name-in-module,no-member
+from pyrecest._validation import _to_python_bool
 from pyrecest.backend import all as backend_all
 from pyrecest.backend import (
     allclose,
@@ -33,15 +34,6 @@ def _as_backend_array(value, name):
         return pyrecest.backend.asarray(value)
     except Exception as exc:  # pragma: no cover - backend-specific exception type
         raise ValueError(f"{name} must be convertible to a backend array.") from exc
-
-
-def _to_python_bool(value):
-    """Convert scalar backend boolean values to Python ``bool``."""
-    if isinstance(value, bool):
-        return value
-    if hasattr(value, "item"):
-        return bool(value.item())
-    return bool(value)
 
 
 def _validate_real_values(value, name):

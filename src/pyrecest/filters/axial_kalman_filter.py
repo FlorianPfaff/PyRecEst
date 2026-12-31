@@ -2,6 +2,7 @@
 import copy
 
 # pylint: disable=redefined-builtin
+from pyrecest._validation import _is_complex_array
 from pyrecest.backend import abs, all, asarray, concatenate, dot, eye, isfinite, linalg
 from pyrecest.distributions import GaussianDistribution
 from pyrecest.numerics import assert_covariance_matrix
@@ -9,15 +10,6 @@ from pyrecest.numerics import assert_covariance_matrix
 from .abstract_axial_filter import AbstractAxialFilter
 
 _MIN_NORMALIZABLE_MEAN_NORM = 1e-12
-
-
-def _is_complex_array(value):
-    """Return whether a NumPy/JAX array or PyTorch tensor has complex dtype."""
-    dtype = getattr(value, "dtype", None)
-    if getattr(dtype, "kind", None) == "c":
-        return True
-    is_complex = getattr(value, "is_complex", None)
-    return bool(is_complex()) if callable(is_complex) else False
 
 
 class AxialKalmanFilter(AbstractAxialFilter):

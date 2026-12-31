@@ -2,6 +2,7 @@
 
 # pylint: disable=no-name-in-module,no-member
 import numpy as np
+from pyrecest._validation import _to_python_bool
 from pyrecest.backend import (
     abs,
     all,
@@ -61,14 +62,6 @@ def _validate_positive_sample_count(n) -> int:
     if count_int <= 0:
         raise ValueError("n must be positive")
     return count_int
-
-
-def _to_python_bool(value) -> bool:
-    if isinstance(value, bool):
-        return value
-    if hasattr(value, "item"):
-        return bool(value.item())
-    return bool(value)
 
 
 class SO3TangentGaussianDistribution(AbstractBoundedDomainDistribution):

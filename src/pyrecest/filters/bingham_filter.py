@@ -2,6 +2,7 @@
 import copy
 
 import pyrecest.backend
+from pyrecest._validation import _to_python_bool
 from pyrecest.backend import all as backend_all
 from pyrecest.backend import (
     allclose,
@@ -21,15 +22,6 @@ from pyrecest.distributions.hypersphere_subset.bingham_distribution import (
 )
 
 from .abstract_filter import AbstractFilter
-
-
-def _to_python_bool(value):
-    """Convert scalar backend booleans to Python bools for validation."""
-    if isinstance(value, bool):
-        return value
-    if hasattr(value, "item"):
-        return bool(value.item())
-    return bool(value)
 
 
 def _is_complex_array(value):

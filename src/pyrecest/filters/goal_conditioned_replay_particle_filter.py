@@ -28,12 +28,12 @@ from __future__ import annotations
 import copy
 from collections.abc import Callable
 from math import isfinite as python_isfinite
-from numbers import Integral
 from typing import Any
 
 import pyrecest.backend
 
 # pylint: disable=no-name-in-module,no-member,redefined-builtin,duplicate-code
+from pyrecest._validation import _as_positive_integer
 from pyrecest.backend import (
     arange,
     argmin,
@@ -65,27 +65,6 @@ from pyrecest.distributions.nonperiodic.abstract_linear_distribution import (
 )
 
 from .euclidean_particle_filter import EuclideanParticleFilter
-
-
-def _as_positive_integer(value, name: str) -> int:
-    if isinstance(value, bool):
-        raise ValueError(f"{name} must be a positive integer")
-    try:
-        value_array = array(value)
-        if value_array.shape != ():
-            raise ValueError(f"{name} must be a scalar integer")
-        scalar = value_array.item()
-    except AttributeError:
-        scalar = value
-    except TypeError as exc:
-        raise ValueError(f"{name} must be a positive integer") from exc
-
-    if isinstance(scalar, bool) or not isinstance(scalar, Integral):
-        raise ValueError(f"{name} must be a positive integer")
-    integer = int(scalar)
-    if integer <= 0:
-        raise ValueError(f"{name} must be a positive integer")
-    return integer
 
 
 # pylint: disable=too-many-instance-attributes,too-many-public-methods
