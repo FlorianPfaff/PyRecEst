@@ -3,10 +3,9 @@ from numbers import Integral
 
 # pylint: disable=no-name-in-module,no-member
 from pyrecest.backend import array, cos, exp, isfinite, mod, ndim, pi, sin, tanh
-from scipy.special import ive  # pylint: disable=no-name-in-module
 
 from .abstract_circular_distribution import AbstractCircularDistribution
-from .von_mises_distribution import VonMisesDistribution
+from .von_mises_distribution import VonMisesDistribution, _bessel_i
 from .wrapped_cauchy_distribution import WrappedCauchyDistribution
 from .wrapped_normal_distribution import WrappedNormalDistribution
 
@@ -149,7 +148,7 @@ def bessel_ratio(p, z):
     - The ratio I_p(z) / I_0(z), calculated in a numerically stable way.
     """
     # ive(p, z) = iv(p, z) * exp(-|z|), so ive(p, z) / ive(0, z) = iv(p, z) / iv(0, z).
-    return ive(p, z) / ive(0, z)
+    return _bessel_i(p, z) / _bessel_i(0, z)
 
 
 class AbstractSineSkewedDistribution(AbstractCircularDistribution):

@@ -3,6 +3,7 @@ import matplotlib.pyplot as plt
 # pylint: disable=no-name-in-module,no-member
 from pyrecest.backend import (
     array,
+    asarray,
     column_stack,
     cos,
     linalg,
@@ -41,10 +42,10 @@ def plot_ellipsoid_3d(center, shape_matrix, scaling_factor=1, color="blue"):
     y = outer(sin(u), sin(v))
     z = outer(ones(u.shape[0]), cos(v))
 
-    D, V = linalg.eigh(shape_matrix)
+    D, V = linalg.eigh(asarray(shape_matrix))
     all_coords = scaling_factor * (V * sqrt(D)) @ array(
         [x.ravel(), y.ravel(), z.ravel()]
-    ) + center.reshape(-1, 1)
+    ) + asarray(center).reshape(-1, 1)
     x = reshape(all_coords[0], x.shape)
     y = reshape(all_coords[1], y.shape)
     z = reshape(all_coords[2], z.shape)

@@ -2,6 +2,8 @@ import numpy as np
 import pyrecest.backend as backend
 import pytest
 from pyrecest.sampling.leopardi_sampler import (
+    get_cap_area,
+    get_cap_colatitude,
     get_equal_area_caps,
     get_partition_points_cartesian,
 )
@@ -18,6 +20,16 @@ def _as_numpy(value):
     if callable(to_numpy):
         value = to_numpy(value)
     return np.asarray(value)
+
+
+@pytest.mark.parametrize("dim", [1, 2, 3, 4])
+def test_cap_area_round_trip_on_both_hemispheres(dim):
+    angles = backend.array([0.0, 0.6, np.pi / 2, 2.4, np.pi])
+    areas = get_cap_area(dim, angles)
+    assert backend.is_array(areas)
+    assert areas.shape == angles.shape
+    recovered = [get_cap_colatitude(dim, area) for area in areas]
+    np.testing.assert_allclose(recovered, _as_numpy(angles), atol=1e-10, rtol=0)
 
 
 def test_leopardi_sampler_imports_before_distributions():

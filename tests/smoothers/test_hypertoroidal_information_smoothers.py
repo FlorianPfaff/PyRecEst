@@ -145,7 +145,7 @@ class TestHypertoroidalFourierSmoother(unittest.TestCase):
 
 def _grid_likelihood(amplitude, phase, n_grid_points=21):
     return HypertoroidalGridDistribution.from_function(
-        lambda xs: 1.0 + amplitude * np.cos(xs[:, 0] - phase),
+        lambda xs: 1.0 + amplitude * pyrecest.backend.cos(xs[:, 0] - phase),
         n_grid_points,
         grid_type="cartesian_prod",
     )

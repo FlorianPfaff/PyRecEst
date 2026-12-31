@@ -19,6 +19,7 @@ from pyrecest.backend import (
     pi,
     random,
     sin,
+    to_numpy,
     vstack,
     zeros,
 )
@@ -170,7 +171,9 @@ class AbstractHypersphericalDistribution(AbstractHypersphereSubsetDistribution):
                 cmap="viridis",
                 rstride=1,
                 cstride=1,
-                facecolors=plt.cm.viridis(c_sphere),  # pylint: disable=no-member
+                facecolors=plt.cm.viridis(
+                    to_numpy(c_sphere)
+                ),  # pylint: disable=no-member
                 shade=False,
             )
             ax.set_box_aspect([1, 1, 1])

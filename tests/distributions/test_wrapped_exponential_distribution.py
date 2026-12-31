@@ -98,7 +98,9 @@ class WrappedExponentialDistributionTest(unittest.TestCase):
             ):
                 self.we.trigonometric_moment(order)
 
-        moment_two = self.we.trigonometric_moment(np.int64(2))
+        moment_two = pyrecest.backend.to_numpy(
+            self.we.trigonometric_moment(np.int64(2))
+        )
         npt.assert_allclose(moment_two, self.we.trigonometric_moment(2), rtol=5e-7)
         npt.assert_allclose(
             self.we.trigonometric_moment(-2), np.conj(moment_two), rtol=5e-7

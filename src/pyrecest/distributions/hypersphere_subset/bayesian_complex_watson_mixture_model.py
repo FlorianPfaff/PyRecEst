@@ -302,7 +302,11 @@ class BayesianComplexWatsonMixtureModel:
             log_gamma += ComplexWatsonDistribution.log_norm(D, posterior["kappa"])[
                 None, :
             ]
-            log_gamma += digamma(posterior["alpha"])[None, :]
+            alpha = posterior["alpha"]
+            if pyrecest.backend.__backend_name__ == "pytorch":
+                log_gamma += alpha.digamma()[None, :]
+            else:
+                log_gamma += digamma(alpha)[None, :]
 
             log_gamma_row_max = log_gamma.max(axis=1, keepdims=True)
             if (

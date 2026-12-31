@@ -41,7 +41,7 @@ class WrappedNormalFilterTest(unittest.TestCase):
         self.wn_filter.update_identity(self.meas_noise, self.wn.mu)
         wn_identity = self.wn_filter.filter_state
         self.assertIsInstance(wn_identity, WrappedNormalDistribution)
-        npt.assert_almost_equal(self.wn.mu, wn_identity.mu)
+        npt.assert_array_almost_equal(self.wn.mu, wn_identity.mu, decimal=7)
         self.assertGreater(self.wn.sigma, wn_identity.sigma)
 
         # reset filter state for the next test within this function

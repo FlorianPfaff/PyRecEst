@@ -283,10 +283,10 @@ class HealpixSampler(AbstractHypersphericalUniformSampler):
 
         _validate_grid_dim("HealpixSampler", dim, 2)
 
-        n_side = grid_density_parameter
+        n_side = _validate_positive_integral_scalar(grid_density_parameter, "n_side")
         n_areas = hp.nside2npix(n_side)
-        x, y, z = hp.pix2vec(n_side, arange(n_areas))
-        grid = column_stack((x, y, z))
+        coordinates = hp.pix2vec(n_side, np.arange(n_areas))
+        grid = backend.from_numpy(np.column_stack(coordinates))
 
         grid_specific_description = {
             "scheme": "healpix",

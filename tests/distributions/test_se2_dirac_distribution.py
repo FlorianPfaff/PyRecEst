@@ -62,7 +62,7 @@ class TestSE2DiracDistribution(unittest.TestCase):
         npt.assert_allclose(C, C.T, atol=1e-7)
 
     def test_covariance_4d_positive_semidefinite(self):
-        C = np.array(self.dist.covariance_4d())
+        C = np.asarray(self.dist.covariance_4d())
         eigvals = np.linalg.eigvalsh(C)
         self.assertTrue(np.all(eigvals >= -1e-12))
 

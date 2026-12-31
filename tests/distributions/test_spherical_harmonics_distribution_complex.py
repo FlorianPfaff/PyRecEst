@@ -147,7 +147,7 @@ class SphericalHarmonicsDistributionComplexTest(unittest.TestCase):
         shd.transformation = transformation
         int_val_num = shd.integrate_numerically()
         int_val_ana = shd.integrate()
-        npt.assert_almost_equal(int_val_ana, int_val_num)
+        npt.assert_array_almost_equal(int_val_ana, int_val_num, decimal=7)
 
     def test_truncation(self):
         with warnings.catch_warnings():

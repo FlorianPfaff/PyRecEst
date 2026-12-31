@@ -15,6 +15,7 @@ from pyrecest.backend import (
     cos,
     deg2rad,
     empty,
+    from_numpy,
     full,
     imag,
     isnan,
@@ -27,6 +28,7 @@ from pyrecest.backend import (
     shape,
     sin,
     sqrt,
+    to_numpy,
     zeros,
     zeros_like,
 )
@@ -64,11 +66,14 @@ class SphericalHarmonicsDistributionComplex(AbstractSphericalHarmonicsDistributi
         return self.value_sph(phi, theta)
 
     def value_sph(self, phi, theta):
+        # SciPy evaluates the basis on host arrays. Keep the coefficients and
+        # accumulation in the active backend.
+        phi, theta = to_numpy(phi), to_numpy(theta)
         vals = zeros((theta.shape[0],), dtype=complex128)
         for n_curr in range(self.coeff_mat.shape[0]):
             for m_curr in range(-n_curr, n_curr + 1):
                 # Evaluate it for all query points at once
-                y_lm = sph_harm_y(n_curr, m_curr, theta, phi)
+                y_lm = from_numpy(sph_harm_y(n_curr, m_curr, theta, phi))
                 vals += self.coeff_mat[n_curr, n_curr + m_curr] * y_lm
 
         if self.assert_real:

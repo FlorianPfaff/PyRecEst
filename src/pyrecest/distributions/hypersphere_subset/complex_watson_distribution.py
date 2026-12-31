@@ -326,6 +326,10 @@ class ComplexWatsonDistribution:
             kappa (float)
         """
 
+        # SciPy's scalar root finder must receive a scalar residual, even when
+        # rho comes from a tensor-valued eigenvalue decomposition.
+        rho = float(rho)
+
         def score(kappa):
             if kappa <= 0:
                 return 1.0 / D - rho

@@ -6,12 +6,14 @@ from operator import index as _operator_index
 
 import numpy as np
 from pyrecest.backend import (
+    __backend_name__,
     abs,
     arctan2,
     array,
     cos,
     exp,
     imag,
+    is_array,
     log,
     maximum,
     mod,
@@ -19,6 +21,7 @@ from pyrecest.backend import (
     real,
     sin,
     sqrt,
+    to_numpy,
     where,
     zeros_like,
 )
@@ -27,6 +30,20 @@ from scipy.special import iv, ive
 from scipy.stats import vonmises
 
 from .abstract_circular_distribution import AbstractCircularDistribution
+
+
+def _bessel_i(order, kappa, *, scaled=True):
+    """Evaluate SciPy's modified Bessel function without implicit tensor wrapping."""
+    function = ive if scaled else iv
+    if __backend_name__ == "pytorch" and (is_array(kappa) or is_array(order)):
+        tensor = kappa if is_array(kappa) else order
+        # Leave Python scalar orders intact so SciPy preserves float32 inputs.
+        result = function(
+            to_numpy(order) if is_array(order) else order,
+            to_numpy(kappa) if is_array(kappa) else kappa,
+        )
+        return array(result).to(device=tensor.device)
+    return function(order, kappa)
 
 
 def _validate_moment_order(n) -> int:
@@ -89,7 +106,7 @@ class VonMisesDistribution(AbstractCircularDistribution):
     @property
     def norm_const(self):
         if self._norm_const is None:
-            self._norm_const = 2.0 * pi * iv(0, self.kappa)
+            self._norm_const = 2.0 * pi * _bessel_i(0, self.kappa, scaled=False)
         return self._norm_const
 
     def pdf(self, xs):
@@ -101,7 +118,7 @@ class VonMisesDistribution(AbstractCircularDistribution):
         if getattr(self, "_norm_const_is_explicit", False):
             return self.kappa * cos(xs - self.mu) - log(array(self.norm_const))
         return self.kappa * (cos(xs - self.mu) - 1.0) - log(
-            array(2.0 * pi * ive(0, self.kappa))
+            array(2.0 * pi * _bessel_i(0, self.kappa))
         )
 
     def sample(self, n):
@@ -148,7 +165,7 @@ class VonMisesDistribution(AbstractCircularDistribution):
 
     @staticmethod
     def besselratio(nu, kappa):
-        return ive(nu + 1, kappa) / ive(nu, kappa)
+        return _bessel_i(nu + 1, kappa) / _bessel_i(nu, kappa)
 
     def cdf(self, xs, starting_point=0):
         """
@@ -223,7 +240,7 @@ class VonMisesDistribution(AbstractCircularDistribution):
     def _besselratio_scalar(nu, kappa: float) -> float:
         if kappa == 0.0:
             return 0.0
-        return float(ive(nu + 1, kappa) / ive(nu, kappa))
+        return float(VonMisesDistribution.besselratio(nu, kappa))
 
     @staticmethod
     def besselratio_inverse(v, x):
@@ -276,7 +293,7 @@ class VonMisesDistribution(AbstractCircularDistribution):
         result = (
             -self.kappa * VonMisesDistribution.besselratio(0, self.kappa)
             + self.kappa
-            + log(array(2.0 * pi * ive(0, self.kappa)))
+            + log(array(2.0 * pi * _bessel_i(0, self.kappa)))
         )
         return result
 
@@ -291,7 +308,7 @@ class VonMisesDistribution(AbstractCircularDistribution):
         if self.kappa == 0.0:
             return array(0.0 + 0.0j)
         order = n if n > 0 else -n
-        magnitude = ive(order, self.kappa) / ive(0, self.kappa)
+        magnitude = _bessel_i(order, self.kappa) / _bessel_i(0, self.kappa)
         return magnitude * exp(1j * n * self.mu)
 
     @classmethod
