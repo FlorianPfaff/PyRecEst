@@ -379,6 +379,7 @@ class GlobalNearestNeighbor(AbstractNearestNeighborTracker):
             association_matrix = full(
                 (n_targets, n_meas + n_dummy_assignments),
                 self.association_param["gating_distance_threshold"],
+                dtype=float,  # Preserve fractional costs and infinity for integer gates.
             )
             association_matrix[:, :n_meas] = dists
 

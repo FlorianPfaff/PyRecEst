@@ -8,7 +8,7 @@ import numpy.testing as npt
 import pyrecest.backend
 
 # pylint: disable=no-name-in-module,no-member
-from pyrecest.backend import allclose, array, diag, eye
+from pyrecest.backend import allclose, array, diag, eye, ones, zeros
 from pyrecest.distributions import GaussianDistribution
 from pyrecest.filters.kalman_filter import KalmanFilter
 from pyrecest.filters.unscented_kalman_filter import UnscentedKalmanFilter
@@ -16,6 +16,30 @@ from pyrecest.models import AdditiveNoiseMeasurementModel, AdditiveNoiseTransiti
 
 
 class UnscentedKalmanFilterTest(unittest.TestCase):
+    @unittest.skipIf(
+        pyrecest.backend.__backend_name__ in ("pytorch", "jax"),
+        reason="Not supported on this backend",
+    )
+    def test_default_sigma_points_match_linear_filter_across_dimensions(self):
+        for n in range(1, 41):
+            with self.subTest(n=n):
+                initial = GaussianDistribution(zeros(n), eye(n))
+                linear = KalmanFilter(initial)
+                unscented = UnscentedKalmanFilter(initial)
+                for filt in (linear, unscented):
+                    filt.update_linear(ones(n), eye(n), eye(n))
+
+                npt.assert_allclose(
+                    unscented.get_point_estimate(),
+                    linear.get_point_estimate(),
+                    atol=1e-10,
+                )
+                npt.assert_allclose(
+                    unscented.filter_state.covariance(),
+                    linear.filter_state.covariance(),
+                    atol=1e-10,
+                )
+
     @unittest.skipIf(
         pyrecest.backend.__backend_name__ in ("pytorch", "jax"),
         reason="Not supported on this backend",

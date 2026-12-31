@@ -1,4 +1,6 @@
+import math
 import unittest
+from unittest.mock import Mock
 
 import numpy.testing as npt
 
@@ -15,6 +17,37 @@ from pyrecest.filters.hyperspherical_particle_filter import HypersphericalPartic
 
 
 class HypersphericalParticleFilterTest(unittest.TestCase):
+    def test_updates_honor_explicit_resampling_and_keep_default_weights(self):
+        direction = array([1.0, 0.0, 0.0])
+        noise = VonMisesFisherDistribution(direction, 3.0)
+        posterior = array([1.0, math.exp(-3.0)]) / (1.0 + math.exp(-3.0))
+        for method in ("identity", "nonlinear"):
+            for resample in (None, False, True):
+                with self.subTest(method=method, resample=resample):
+                    filt = HypersphericalParticleFilter(2, 3)
+                    filt.filter_state = HypersphericalDiracDistribution(
+                        array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+                    )
+                    criterion = Mock(return_value=resample)
+                    if resample is not None:
+                        filt.set_resampling_criterion(criterion)
+
+                    if method == "identity":
+                        filt.update_identity(noise, direction)
+                    else:
+                        filt.update_nonlinear(
+                            lambda z, x: exp(3.0 * (x @ z)), direction
+                        )
+
+                    if resample is not None:
+                        criterion.assert_called_once()
+                    self.assertEqual(
+                        filt.particle_diagnostics().resampling_count,
+                        1 if resample else 0,
+                    )
+                    expected = array([0.5, 0.5]) if resample else posterior
+                    npt.assert_allclose(filt.filter_state.w, expected)
+
     def test_constructor_rejects_invalid_particle_count(self):
         for n_particles in (True, 0, -1, 1.5):
             with self.subTest(n_particles=n_particles):

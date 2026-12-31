@@ -195,10 +195,12 @@ class MerweScaledSigmaPoints:
     def _compute_weights(self):
         n = self.n
         scale = _merwe_scale(self.alpha, n, self.kappa)
-        central_mean_weight = (scale - n) / scale
         off_center_weight = 0.5 / scale
         off_center_sum = 2.0 * n * off_center_weight
-        mean_weight_sum = math.fsum((central_mean_weight, off_center_sum))
+        # Use the same rounded sum for both weights and validation. Computing
+        # (scale - n) / scale independently loses precision for small alpha.
+        central_mean_weight = 1.0 - off_center_sum
+        mean_weight_sum = central_mean_weight + off_center_sum
 
         if (
             not math.isfinite(central_mean_weight)
