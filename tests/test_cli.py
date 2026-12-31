@@ -28,6 +28,42 @@ def test_cli_run_scenario_with_expected(capsys):
     assert payload["name"] == "linear_gaussian_cv_1d"
 
 
+@pytest.mark.parametrize(
+    ("expected", "error"),
+    [
+        ({"final_estimtae": [999]}, "final_estimtae"),
+        ({"diagnostics": {"seed": 12345}, "metrisc": {}}, "metrisc"),
+        ({}, "at least one"),
+        ({"tolerance": 1e-8}, "at least one"),
+        ({"metrics": {}, "diagnostics": {}}, "at least one"),
+        ({"final_estimate": None}, "final_estimate"),
+        ({"final_estimate": []}, "final_estimate"),
+        ({"metrics": None}, "metrics"),
+    ],
+)
+def test_cli_rejects_invalid_expected_fields(tmp_path, capsys, expected, error):
+    path = tmp_path / "expected.json"
+    path.write_text(json.dumps(expected), encoding="utf-8")
+    config = "scenarios/linear_gaussian_cv_1d/config.toml"
+    assert main(["run-scenario", config, "--expected", str(path)]) == 2
+    assert error in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("expected", "status"),
+    [
+        ({"diagnostics": {"seed": 12345}}, 0),
+        ({"metrics": {"max_nis": 0.075}, "tolerance": 0.001}, 0),
+        ({"diagnostics": {"seed": 999}}, 1),
+    ],
+)
+def test_cli_accepts_partial_expected_checks(tmp_path, expected, status):
+    path = tmp_path / "expected.json"
+    path.write_text(json.dumps(expected), encoding="utf-8")
+    config = "scenarios/linear_gaussian_cv_1d/config.toml"
+    assert main(["run-scenario", config, "--expected", str(path)]) == status
+
+
 def test_cli_run_scenario_rejects_final_estimate_length_mismatch(tmp_path, capsys):
     expected = json.loads(
         Path("scenarios/linear_gaussian_cv_1d/expected.json").read_text(
