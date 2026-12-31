@@ -2,6 +2,7 @@ import copy
 import warnings
 from math import isfinite as python_isfinite
 
+from pyrecest._validation import _is_complex_array
 from pyrecest.backend import (  # pylint: disable=redefined-builtin
     abs,
     arccos,
@@ -22,15 +23,6 @@ from pyrecest.distributions.hypersphere_subset.spherical_harmonics_distribution_
 
 from .abstract_filter import AbstractFilter
 from .manifold_mixins import HypersphericalFilterMixin
-
-
-def _is_complex_array(value):
-    """Return whether a NumPy/JAX array or PyTorch tensor has complex dtype."""
-    dtype = getattr(value, "dtype", None)
-    if getattr(dtype, "kind", None) == "c":
-        return True
-    is_complex = getattr(value, "is_complex", None)
-    return bool(is_complex()) if callable(is_complex) else False
 
 
 class SphericalHarmonicsFilter(AbstractFilter, HypersphericalFilterMixin):

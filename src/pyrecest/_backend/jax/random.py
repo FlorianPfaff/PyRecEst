@@ -7,6 +7,7 @@ who says he was in inspired by https://github.com/wesselb/lab/blob/master/lab/ja
 
 import sys
 import warnings as _warnings
+from math import prod as _prod
 from operator import index as _operator_index
 
 import jax
@@ -471,6 +472,8 @@ def _choice(state, a, size=None, replace=True, p=None, shuffle=True, *args, **kw
         raise ValueError("a must be a positive integer or a non-empty array")
     if p is not None:
         p = _validate_choice_probabilities(p, population_size)
+        if not replace and _prod(shape) > int(_jnp.count_nonzero(p)):
+            raise ValueError("Fewer non-zero entries in p than size")
     choice_kwargs = {name: value for name, value in kwargs.items() if name != "axis"}
     indices = jax.random.choice(
         key,

@@ -4,6 +4,7 @@ from numbers import Integral
 import mpmath
 import numpy as np
 import pyrecest.backend
+from pyrecest._validation import _to_python_bool
 from pyrecest.backend import (
     abs,
     all,
@@ -64,14 +65,6 @@ def _validate_positive_sample_count(n) -> int:
     if count_int <= 0:
         raise ValueError("n must be positive")
     return count_int
-
-
-def _to_python_bool(value) -> bool:
-    if isinstance(value, bool):
-        return value
-    if hasattr(value, "item"):
-        return bool(value.item())
-    return bool(value)
 
 
 def _validate_numpy_or_pytorch_backend(method_name: str):

@@ -2,25 +2,15 @@
 
 from __future__ import annotations
 
+from pyrecest._backend._common import _preferred_torch_device
 from pyrecest.backend_support._pytorch_sort_numpy_contract import (
     sort_axis_none as _sort_axis_none,
 )
 
 
-def _preferred_pytorch_device(torch_module, *values):
-    """Return a non-CPU tensor device when mixed-device operands are present."""
-    for value in values:
-        if torch_module.is_tensor(value) and value.device.type != "cpu":
-            return value.device
-    for value in values:
-        if torch_module.is_tensor(value):
-            return value.device
-    return None
-
-
 def _promoted_pair(raw_pytorch, torch_module, left, right):
     """Return PyTorch operands on a common dtype and preferred existing device."""
-    device = _preferred_pytorch_device(torch_module, left, right)
+    device = _preferred_torch_device(torch_module, left, right)
     left = raw_pytorch.array(left)
     right = raw_pytorch.array(right)
     dtype = torch_module.promote_types(left.dtype, right.dtype)

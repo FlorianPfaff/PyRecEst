@@ -9,8 +9,8 @@ Reference:
   Journal of the Royal Statistical Society. Series B (Methodological), 1994, 285-299.
 """
 
-import numpy as np
 import pyrecest.backend
+from pyrecest._validation import _validate_positive_sample_count
 from pyrecest.backend import (
     abs,
     all,
@@ -49,28 +49,6 @@ from scipy.optimize import least_squares
 from .abstract_complex_hyperspherical_distribution import (
     AbstractComplexHypersphericalDistribution,
 )
-
-
-def _validate_positive_sample_count(n) -> int:
-    count_array = np.asarray(n)
-    if count_array.ndim != 0:
-        raise ValueError("n must be a scalar integer")
-
-    count = count_array.item()
-    if isinstance(count, (bool, np.bool_)):
-        raise ValueError("n must be an integer, not a boolean")
-
-    try:
-        count_int = int(count)
-        count_float = float(count)
-    except (OverflowError, TypeError, ValueError) as exc:
-        raise ValueError("n must be an integer") from exc
-
-    if not np.isfinite(count_float) or not count_float.is_integer():
-        raise ValueError("n must be a finite integer")
-    if count_int <= 0:
-        raise ValueError("n must be positive")
-    return count_int
 
 
 def _require_complex_bingham_backend(operation: str):

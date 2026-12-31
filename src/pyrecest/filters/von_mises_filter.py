@@ -3,20 +3,12 @@ import math
 import warnings
 
 # pylint: disable=no-name-in-module,no-member
+from pyrecest._validation import _to_python_bool
 from pyrecest.backend import array, isfinite, mod, pi
 from pyrecest.distributions import VonMisesDistribution
 
 from .abstract_filter import AbstractFilter
 from .manifold_mixins import CircularFilterMixin
-
-
-def _to_python_bool(value):
-    """Convert scalar backend booleans to Python bools for validation."""
-    if isinstance(value, bool):
-        return value
-    if hasattr(value, "item"):
-        return bool(value.item())
-    return bool(value)
 
 
 def _to_python_float(value, name):

@@ -2,6 +2,7 @@
 import copy
 from math import isfinite as python_isfinite
 
+from pyrecest._validation import _is_complex_array, _to_python_bool
 from pyrecest.backend import all as backend_all
 from pyrecest.backend import (
     allclose,
@@ -17,28 +18,10 @@ from .abstract_filter import AbstractFilter
 from .manifold_mixins import HypersphericalFilterMixin
 
 
-def _to_python_bool(value):
-    """Convert scalar backend booleans to Python bools for validation."""
-    if isinstance(value, bool):
-        return value
-    if hasattr(value, "item"):
-        return bool(value.item())
-    return bool(value)
-
-
 def _to_python_float(value):
     if hasattr(value, "item"):
         return float(value.item())
     return float(value)
-
-
-def _is_complex_array(value):
-    """Return whether a NumPy/JAX array or PyTorch tensor has complex dtype."""
-    dtype = getattr(value, "dtype", None)
-    if getattr(dtype, "kind", None) == "c":
-        return True
-    is_complex = getattr(value, "is_complex", None)
-    return bool(is_complex()) if callable(is_complex) else False
 
 
 def _validate_vmf_distribution(distribution, role):

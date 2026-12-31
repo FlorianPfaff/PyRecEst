@@ -2,16 +2,7 @@
 
 from __future__ import annotations
 
-
-def _preferred_pytorch_device(torch_module, *values):
-    """Return an existing non-CPU tensor device, falling back to any tensor."""
-    for value in values:
-        if torch_module.is_tensor(value) and value.device.type != "cpu":
-            return value.device
-    for value in values:
-        if torch_module.is_tensor(value):
-            return value.device
-    return None
+from pyrecest._backend._common import _preferred_torch_device
 
 
 def _promoted_pair(raw_pytorch, torch_module, left, right, *, device):
@@ -54,7 +45,7 @@ def patch_pytorch_matmul_device_contract() -> None:
         return
 
     def matmul(x, y, out=None):
-        device = _preferred_pytorch_device(torch, x, y, out)
+        device = _preferred_torch_device(torch, x, y, out)
         x, y = _promoted_pair(raw_pytorch, torch, x, y, device=device)
 
         if out is not None:
@@ -62,7 +53,7 @@ def patch_pytorch_matmul_device_contract() -> None:
         return torch.matmul(x, y)
 
     def matvec(A, b):
-        device = _preferred_pytorch_device(torch, A, b)
+        device = _preferred_torch_device(torch, A, b)
         A, b = _promoted_pair(raw_pytorch, torch, A, b, device=device)
 
         if A.ndim == 2 and b.ndim == 1:

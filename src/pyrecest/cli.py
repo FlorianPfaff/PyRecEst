@@ -198,6 +198,34 @@ def _check_expected_mapping(
     return errors
 
 
+def _validate_expected_fields(expected: Any) -> None:
+    """Require at least one comparison, even when only a subset is supplied."""
+    if not isinstance(expected, dict):
+        raise ValueError("expected results must be a JSON object")
+    unknown = expected.keys() - {
+        "final_estimate",
+        "metrics",
+        "diagnostics",
+        "tolerance",
+    }
+    if unknown:
+        raise ValueError(
+            f"unknown expected results fields: {', '.join(sorted(unknown))}"
+        )
+    for section in ("metrics", "diagnostics"):
+        if section in expected and not isinstance(expected[section], dict):
+            raise ValueError(f"expected results {section} must be a JSON object")
+    if "final_estimate" in expected:
+        if expected["final_estimate"] is None or expected["final_estimate"] == []:
+            raise ValueError(
+                "expected results final_estimate must be a nonempty numeric array"
+            )
+    elif not expected.get("metrics") and not expected.get("diagnostics"):
+        raise ValueError(
+            "expected results must include at least one final_estimate, metric or diagnostic value"
+        )
+
+
 def _cmd_run_scenario(args: argparse.Namespace) -> int:
     from pyrecest.scenarios import run_scenario
 
@@ -210,23 +238,13 @@ def _cmd_run_scenario(args: argparse.Namespace) -> int:
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             print(f"failed to read expected results: {exc}", file=sys.stderr)
             return 2
-        if not isinstance(expected, dict):
-            print("expected results must be a JSON object", file=sys.stderr)
-            return 2
-        for section_name in ("metrics", "diagnostics"):
-            section = expected.get(section_name)
-            if section is not None and not isinstance(section, dict):
-                print(
-                    f"expected results {section_name} must be a JSON object",
-                    file=sys.stderr,
-                )
-                return 2
-        raw_tolerance = (
-            args.tolerance
-            if args.tolerance is not None
-            else expected.get("tolerance", 1e-8)
-        )
         try:
+            _validate_expected_fields(expected)
+            raw_tolerance = (
+                args.tolerance
+                if args.tolerance is not None
+                else expected.get("tolerance", 1e-8)
+            )
             tolerance = _validate_tolerance(raw_tolerance)
         except ValueError as exc:
             print(str(exc), file=sys.stderr)
@@ -325,7 +343,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--tolerance",
         type=float,
         help=(
-            "Tolerance for expected final estimate checks; defaults to expected JSON tolerance or 1e-8"
+            "Absolute tolerance for the final estimate and numeric metrics and diagnostics. "
+            "Defaults to the expected JSON tolerance or 1e-8."
         ),
     )
     scenario_parser.set_defaults(func=_cmd_run_scenario)

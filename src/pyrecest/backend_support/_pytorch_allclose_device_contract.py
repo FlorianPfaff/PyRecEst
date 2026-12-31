@@ -4,27 +4,16 @@ from __future__ import annotations
 
 from operator import index as _operator_index
 
+from pyrecest._backend._common import _preferred_torch_device
 from pyrecest.backend_support._pytorch_creation_shape_contract import (
     patch_pytorch_creation_shape_contract as _patch_pytorch_creation_shape_contract,
 )
 
 
-def _preferred_pytorch_device(torch_module, *values):
-    """Return a non-CPU tensor device when mixed-device operands are present."""
-
-    for value in values:
-        if torch_module.is_tensor(value) and value.device.type != "cpu":
-            return value.device
-    for value in values:
-        if torch_module.is_tensor(value):
-            return value.device
-    return None
-
-
 def _coerce_binary_args(torch_module, x, y):
     """Move array-like PyTorch binary operands to a preferred existing device."""
 
-    device = _preferred_pytorch_device(torch_module, x, y)
+    device = _preferred_torch_device(torch_module, x, y)
     if not torch_module.is_tensor(x):
         x = torch_module.as_tensor(x, device=device)
     elif device is not None and x.device != device:
@@ -245,7 +234,7 @@ def _patch_broadcast_arrays(pytorch_backend, backend, torch_module) -> None:
         return
 
     def broadcast_arrays(*arrays):
-        device = _preferred_pytorch_device(torch_module, *arrays)
+        device = _preferred_torch_device(torch_module, *arrays)
         tensors = tuple(
             _coerce_array_to_device(
                 pytorch_backend,

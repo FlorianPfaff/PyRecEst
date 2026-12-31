@@ -16,6 +16,7 @@ Reference:
 """
 
 # pylint: disable=no-name-in-module,no-member
+from pyrecest._validation import _is_complex_array, _to_python_bool
 from pyrecest.backend import (
     abs,
 )
@@ -41,24 +42,6 @@ from pyrecest.distributions import GaussianDistribution
 
 from .abstract_filter import AbstractFilter
 from .manifold_mixins import SE2FilterMixin
-
-
-def _to_python_bool(value):
-    """Convert scalar backend booleans to Python bools for validation."""
-    if isinstance(value, bool):
-        return value
-    if hasattr(value, "item"):
-        return bool(value.item())
-    return bool(value)
-
-
-def _is_complex_array(value):
-    """Return whether a NumPy/JAX array or PyTorch tensor has complex dtype."""
-    dtype = getattr(value, "dtype", None)
-    if getattr(dtype, "kind", None) == "c":
-        return True
-    is_complex = getattr(value, "is_complex", None)
-    return bool(is_complex()) if callable(is_complex) else False
 
 
 def _normalize_rotation_columns(rotation_samples, fallback_rotation):

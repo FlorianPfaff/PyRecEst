@@ -22,6 +22,12 @@ def _validate_positive_integer(value, name: str) -> int:
 
 
 class HypersphericalParticleFilter(AbstractParticleFilter, HypersphericalFilterMixin):
+    """Particle filter on the unit hypersphere.
+
+    The identity and nonlinear updates retain weighted particles by default.
+    Set a resampling criterion to request resampling after either update.
+    """
+
     def __init__(self, n_particles, dim):
         n_particles = _validate_positive_integer(n_particles, "n_particles")
         dim = _validate_positive_integer(dim, "dim")
@@ -67,6 +73,8 @@ class HypersphericalParticleFilter(AbstractParticleFilter, HypersphericalFilterM
             self.filter_state = self.filter_state.reweigh(likelihood)
         else:
             self.filter_state = self.filter_state.reweigh(lambda x: likelihood(z, x))
+        if self.resampling_criterion is not None:
+            self.resample_if_needed()
 
     def get_estimate_mean(self):
         return self.filter_state.mean_direction()

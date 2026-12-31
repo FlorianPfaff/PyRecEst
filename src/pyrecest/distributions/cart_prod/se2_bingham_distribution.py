@@ -1,5 +1,6 @@
 # pylint: disable=redefined-builtin,no-name-in-module,no-member
 import numpy as np
+from pyrecest._validation import _to_python_bool, _validate_positive_sample_count
 from pyrecest.backend import (
     all,
     allclose,
@@ -25,36 +26,6 @@ from scipy.special import iv
 from ..abstract_se2_distribution import AbstractSE2Distribution
 from ..hypersphere_subset.bingham_distribution import BinghamDistribution
 from ..nonperiodic.custom_linear_distribution import CustomLinearDistribution
-
-
-def _validate_positive_sample_count(n) -> int:
-    count_array = np.asarray(n)
-    if count_array.ndim != 0:
-        raise ValueError("n must be a scalar integer")
-
-    count = count_array.item()
-    if isinstance(count, (bool, np.bool_)):
-        raise ValueError("n must be an integer, not a boolean")
-
-    try:
-        count_int = int(count)
-        count_float = float(count)
-    except (OverflowError, TypeError, ValueError) as exc:
-        raise ValueError("n must be an integer") from exc
-
-    if not np.isfinite(count_float) or not count_float.is_integer():
-        raise ValueError("n must be a finite integer")
-    if count_int <= 0:
-        raise ValueError("n must be positive")
-    return count_int
-
-
-def _to_python_bool(value) -> bool:
-    if isinstance(value, bool):
-        return value
-    if hasattr(value, "item"):
-        return bool(value.item())
-    return bool(value)
 
 
 def _validate_finite_matrix(matrix, name: str):

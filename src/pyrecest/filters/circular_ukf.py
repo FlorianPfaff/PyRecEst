@@ -14,6 +14,7 @@ import math
 import pyrecest.backend
 
 # pylint: disable=no-name-in-module,no-member
+from pyrecest._validation import _to_python_bool
 from pyrecest.backend import all as backend_all
 from pyrecest.backend import (
     array,
@@ -37,15 +38,6 @@ from .abstract_filter import AbstractFilter
 from .manifold_mixins import CircularFilterMixin
 
 _TWO_PI = 2.0 * float(pi)
-
-
-def _to_python_bool(value):
-    """Convert scalar backend booleans to Python bools for validation."""
-    if isinstance(value, bool):
-        return value
-    if hasattr(value, "item"):
-        return bool(value.item())
-    return bool(value)
 
 
 def _validate_bool_flag(value, name):
