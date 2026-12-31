@@ -15,6 +15,7 @@ from ._dtype import (
     _allow_complex_dtype,
     _modify_func_default_dtype,
     _normalize_torch_dtype,
+    get_default_dtype as _get_default_dtype,
 )
 
 _COMPLEX_TO_FLOAT_DTYPE = {
@@ -22,6 +23,8 @@ _COMPLEX_TO_FLOAT_DTYPE = {
     _torch.complex128: _torch.float64,
 }
 _BOOLEAN_TYPES = (bool, _np.bool_)
+_PROBABILITY_SUM_ERROR = "probabilities do not sum to a positive value"
+_UNIFORM_RANGE_ERROR = "high - low range exceeds valid bounds"
 _INTEGER_DTYPES = {
     _torch.uint8,
     _torch.int8,
@@ -144,38 +147,36 @@ def _is_real_numeric_dtype(dtype):
 
 
 def _coerce_probability_tensor(value, name, device):
+    """Preserve Python float precision before promoting to the accumulation dtype."""
     if _contains_boolean_value(value):
         raise TypeError(f"{name} must be real numeric, not boolean")
     try:
         if _torch.is_tensor(value):
-            values = value.to(device=device) if device is not None else value
+            values = value.to(device=device)
         else:
-            value_array = _np.asarray(value)
-            if value_array.dtype.kind not in "iuf":
-                raise TypeError
-            values = _torch.as_tensor(value_array, dtype=_torch.float64, device=device)
+            values = _torch.as_tensor(_np.asarray(value), device=device)
     except (TypeError, ValueError, RuntimeError) as exc:
         raise TypeError(f"{name} must be real numeric") from exc
     if not _is_real_numeric_dtype(values.dtype):
         raise TypeError(f"{name} must be real numeric")
-    return values.to(dtype=_torch.float64)
+    dtype = _torch.get_default_dtype()
+    if values.dtype.is_floating_point:
+        dtype = _torch.promote_types(values.dtype, dtype)
+    return values.to(dtype=dtype)
 
 
 def _normalize_probability_tensor(values):
-    if values.numel() == 0:
-        scale = values.new_tensor(0.0)
-    else:
-        scale = values.max()
+    scale = values.max()
     if (
         bool(_torch.any(values < 0))
         or not bool(_torch.isfinite(scale))
         or bool(scale <= 0)
     ):
-        raise ValueError("probabilities do not sum to a positive value")
+        raise ValueError(_PROBABILITY_SUM_ERROR)
     scaled = values / scale
     total = scaled.sum()
     if not bool(_torch.isfinite(total)) or bool(total <= 0):
-        raise ValueError("probabilities do not sum to a positive value")
+        raise ValueError(_PROBABILITY_SUM_ERROR)
     return scaled / total
 
 
@@ -186,10 +187,6 @@ def _validate_choice_probabilities(p, population_size, device):
     return _normalize_probability_tensor(p)
 
 
-def _randint_size(size):
-    return _shape_from_size(size)
-
-
 def _is_array_parameter(value):
     return (
         _torch.is_tensor(value)
@@ -198,9 +195,7 @@ def _is_array_parameter(value):
     )
 
 
-def _randint_device(*values, device=None):
-    if device is not None:
-        return device
+def _tensor_device(*values):
     for value in values:
         if _torch.is_tensor(value):
             return value.device
@@ -271,12 +266,32 @@ def _validate_randint_array_dtype_bounds(low, high, dtype):
         raise ValueError(f"high is out of bounds for {dtype_name}")
 
 
-def _normalize_torch_dtype_kwargs(kwargs):
-    if "dtype" not in kwargs:
-        return kwargs
-    kwargs = dict(kwargs)
-    kwargs["dtype"] = _normalize_random_dtype(kwargs["dtype"], default=None)
-    return kwargs
+def _sample_array_randint_exactly(low, high, dtype, generator):
+    """Sample array-valued bounds without passing through floating-point values."""
+
+    flat_low = low.reshape(-1).to(dtype=_torch.int64)
+    flat_high = high.reshape(-1).to(dtype=_torch.int64)
+    flat_result = _torch.empty(flat_low.shape, dtype=dtype, device=low.device)
+
+    bounds = _torch.stack((flat_low, flat_high), dim=1)
+    unique_bounds, inverse = _torch.unique(bounds, dim=0, return_inverse=True)
+    order = _torch.argsort(inverse)
+    counts = _torch.bincount(inverse, minlength=unique_bounds.shape[0]).tolist()
+
+    offset = 0
+    for bound_pair, count in zip(unique_bounds, counts):
+        positions = order[offset : offset + count]
+        flat_result[positions] = _torch.randint(
+            int(bound_pair[0].item()),
+            int(bound_pair[1].item()),
+            (count,),
+            dtype=dtype,
+            device=low.device,
+            generator=generator,
+        )
+        offset += count
+
+    return flat_result.reshape(low.shape)
 
 
 def _randint_array(low, high, size, *args, **kwargs):
@@ -284,7 +299,7 @@ def _randint_array(low, high, size, *args, **kwargs):
         raise TypeError(
             "array-valued randint bounds do not support additional positional arguments"
         )
-    dtype = _normalize_randint_dtype(kwargs.pop("dtype", None))
+    dtype = kwargs.pop("dtype", None)
     device = kwargs.pop("device", None)
     generator = kwargs.pop("generator", None)
     out = kwargs.pop("out", None)
@@ -292,41 +307,72 @@ def _randint_array(low, high, size, *args, **kwargs):
         unexpected = ", ".join(sorted(kwargs))
         raise TypeError(f"Unexpected keyword argument(s): {unexpected}")
 
-    device = _randint_device(low, high, device=device)
     low = _torch.as_tensor(low, device=device)
     high = _torch.as_tensor(high, device=device)
     _validate_randint_array_bound("low", low)
     _validate_randint_array_bound("high", high)
     sample_shape = _randint_array_size(size, low, high)
-    try:
-        low = _torch.broadcast_to(low, sample_shape)
-        high = _torch.broadcast_to(high, sample_shape)
-    except RuntimeError as exc:
-        raise ValueError("size, low, and high could not be broadcast together") from exc
-    if bool(_torch.any(high <= low)):
-        raise ValueError("high must be greater than low")
-    _validate_randint_array_dtype_bounds(low, high, dtype)
-
-    span = high - low
-    unit_samples = _torch.rand(sample_shape, device=device, generator=generator)
-    result = _torch.floor(unit_samples * span).to(dtype=dtype) + low.to(dtype=dtype)
+    low = _torch.broadcast_to(low, sample_shape)
+    high = _torch.broadcast_to(high, sample_shape)
+    if 0 in sample_shape:
+        # Empty draws validate broadcasting but never inspect interval values.
+        result = _torch.empty(sample_shape, dtype=dtype or _torch.int64, device=device)
+    else:
+        dtype = _normalize_randint_dtype(dtype)
+        if bool(_torch.any(high <= low)):
+            raise ValueError("high must be greater than low")
+        _validate_randint_array_dtype_bounds(low, high, dtype)
+        result = _sample_array_randint_exactly(low, high, dtype, generator)
     if out is not None:
         out.copy_(result)
         return out
     return result
 
 
+def _scalar_randint_bound(value, name):
+    if isinstance(value, _BOOLEAN_TYPES):
+        raise TypeError(f"{name} must contain integer values")
+    # Meta tensors carry shape and device but have no scalar value to extract.
+    if _torch.is_tensor(value) and value.is_meta:
+        return value
+    scalar = _scalar_integer_dimension(value)
+    return value if scalar is None else scalar
+
+
 def randint(low, high=None, size=None, *args, **kwargs):
-    kwargs = _normalize_torch_dtype_kwargs(kwargs)
-    if high is None:
-        if low is None:
-            raise TypeError("randint() missing required argument 'high'")
-        if _is_array_parameter(low):
-            return _randint_array(0, low, size, *args, **kwargs)
-        return _torch.randint(low, _randint_size(size), *args, **kwargs)
+    """Draw integer samples without rounding large scalar or array bounds."""
+    if high is None and low is None:
+        raise TypeError("randint() missing required argument 'high'")
+    if "dtype" in kwargs:
+        kwargs["dtype"] = _normalize_random_dtype(kwargs["dtype"], default=None)
+    # Capture tensor placement before converting zero-dimensional bounds to ints.
+    device = _tensor_device(low, high)
+    if device is not None and kwargs.get("device") is None:
+        kwargs["device"] = device
+    low = _scalar_randint_bound(low, "high" if high is None else "low")
+    if high is not None:
+        high = _scalar_randint_bound(high, "high")
+
     if _is_array_parameter(low) or _is_array_parameter(high):
+        if high is None:
+            low, high = 0, low
         return _randint_array(low, high, size, *args, **kwargs)
-    return _torch.randint(low, high, _randint_size(size), *args, **kwargs)
+
+    shape = _shape_from_size(size)
+    if not args and 0 in shape:
+        # torch.randint rejects empty intervals even for an empty output.
+        kwargs.pop("generator", None)
+        out = kwargs.pop("out", None)
+        dtype = kwargs.pop("dtype", None) or _torch.int64
+        result = _torch.empty(shape, dtype=dtype, **kwargs)
+        if out is not None:
+            out.copy_(result)
+            return out
+        return result
+
+    if high is None:
+        return _torch.randint(low, shape, *args, **kwargs)
+    return _torch.randint(low, high, shape, *args, **kwargs)
 
 
 def _normal_size(size):
@@ -366,13 +412,6 @@ def _normal_array_size(size, loc, scale):
     )
 
 
-def _normal_device(*values):
-    for value in values:
-        if _torch.is_tensor(value):
-            return value.device
-    return None
-
-
 def _validate_normal_parameter(value, name, *, device=None):
     if _contains_boolean_value(value):
         raise TypeError(f"{name} must be real numeric, not boolean")
@@ -395,7 +434,7 @@ def _validate_normal_scale(scale, *, device=None):
 
 
 def _normal_array_parameters(loc, scale):
-    device = _normal_device(loc, scale)
+    device = _tensor_device(loc, scale)
     loc = _validate_normal_parameter(loc, "loc", device=device)
     scale = _validate_normal_scale(scale, device=device)
     dtype = _torch.promote_types(
@@ -527,10 +566,6 @@ def _multinomial_sample_count(sample_shape):
     return _prod(sample_shape) if sample_shape else 1
 
 
-def _validate_multinomial_pvals(pvals, device):
-    return _coerce_probability_tensor(pvals, "pvals", device)
-
-
 def multinomial(n, pvals, size=None):
     if not _looks_like_integer_dimension(n):
         raise TypeError("n must be a non-negative integer")
@@ -540,7 +575,7 @@ def multinomial(n, pvals, size=None):
 
     sample_shape = _shape_from_size(size)
     device = pvals.device if _torch.is_tensor(pvals) else None
-    pvals = _validate_multinomial_pvals(pvals, device)
+    pvals = _coerce_probability_tensor(pvals, "pvals", device)
     if pvals.ndim != 1:
         raise ValueError("pvals must be 1-dimensional")
     if pvals.numel() == 0:
@@ -602,39 +637,78 @@ def _validate_uniform_bounds(low, high):
 
 
 def uniform(low=0.0, high=1.0, size=None, dtype=None):
+    """Draw uniform samples while rejecting non-representable finite ranges."""
+
     dtype = _normalize_random_dtype(dtype, default=None)
-    device = None
-    if _torch.is_tensor(low):
-        device = low.device
-    elif _torch.is_tensor(high):
-        device = high.device
+    device = _tensor_device(low, high)
     low = _validate_uniform_bound(low, "low", dtype=dtype, device=device)
     high = _validate_uniform_bound(high, "high", dtype=dtype, device=device)
     size = _uniform_size(size, low, high)
     _validate_uniform_bounds(low, high)
-    return (high - low) * _torch.rand(size, dtype=dtype, device=device) + low
 
-
-def _tensor_device(*values):
-    for value in values:
-        if _torch.is_tensor(value):
-            return value.device
-    return None
+    arithmetic_dtype = dtype or _torch.promote_types(
+        _torch.result_type(low, high), _torch.get_default_dtype()
+    )
+    low = low.to(dtype=arithmetic_dtype)
+    high = high.to(dtype=arithmetic_dtype)
+    span = high - low
+    if bool(_torch.any(~_torch.isfinite(span))):
+        raise OverflowError(_UNIFORM_RANGE_ERROR)
+    return span * _torch.rand(size, dtype=arithmetic_dtype, device=device) + low
 
 
 def _floating_distribution_dtype(*values):
+    """Promote precision across all tensor-valued distribution parameters."""
+
+    promoted_dtype = None
     for value in values:
         if not _torch.is_tensor(value):
             continue
-        if value.dtype.is_floating_point:
-            return value.dtype
-        if value.dtype.is_complex:
-            return _COMPLEX_TO_FLOAT_DTYPE[value.dtype]
-    return _torch.get_default_dtype()
+        value_dtype = value.dtype
+        if value_dtype.is_complex:
+            value_dtype = _COMPLEX_TO_FLOAT_DTYPE[value_dtype]
+        elif not value_dtype.is_floating_point:
+            continue
+        promoted_dtype = (
+            value_dtype
+            if promoted_dtype is None
+            else _torch.promote_types(promoted_dtype, value_dtype)
+        )
+    return promoted_dtype or _get_default_dtype()
 
 
-def _normal_sample_size(size):
-    return _shape_from_size(size)
+def _validate_multivariate_normal_check_valid(check_valid):
+    if not isinstance(check_valid, str) or check_valid not in {
+        "warn",
+        "raise",
+        "ignore",
+    }:
+        raise ValueError("check_valid must be one of 'warn', 'raise', or 'ignore'")
+    return check_valid
+
+
+def _validate_multivariate_normal_tol(tol):
+    message = "tol must be a finite non-negative scalar"
+    try:
+        tol_array = _np.asarray(tol)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(message) from exc
+    if (
+        tol_array.shape != ()
+        or tol_array.dtype.kind in "Mm"
+        or _np.issubdtype(tol_array.dtype, _np.bool_)
+    ):
+        raise ValueError(message)
+    scalar = tol_array.item()
+    if isinstance(scalar, (bool, _np.bool_, str, bytes, _np.str_, _np.bytes_)):
+        raise ValueError(message)
+    try:
+        tol_value = float(scalar)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(message) from exc
+    if not _np.isfinite(tol_value) or tol_value < 0.0:
+        raise ValueError(message)
+    return tol_value
 
 
 def _validate_multivariate_normal_parameter(value, name, *, dtype, device):
@@ -653,19 +727,65 @@ def _validate_multivariate_normal_parameter(value, name, *, dtype, device):
 
 @_modify_func_default_dtype(copy=False, kw_only=True)
 @_allow_complex_dtype
-def multivariate_normal(mean, cov, size=None):
-    device = _tensor_device(mean, cov)
-    dtype = _floating_distribution_dtype(mean, cov)
-    mean = _validate_multivariate_normal_parameter(
-        mean,
-        "mean",
-        dtype=dtype,
-        device=device,
-    )
-    cov = _validate_multivariate_normal_parameter(
-        cov,
-        "cov",
+def _sample_multivariate_normal(mean, cov, size):
+    return _MultivariateNormal(mean, cov).sample(_shape_from_size(size))
+
+
+def _singular_multivariate_normal_factor(mean, cov, tol):
+    """Return a square-root factor for a valid singular covariance."""
+    if mean.ndim != 1 or cov.ndim != 2:
+        return None
+    if cov.shape != (mean.shape[0], mean.shape[0]) or mean.shape[0] == 0:
+        return None
+    if not bool(_torch.allclose(cov, cov.T, rtol=0.0, atol=tol)):
+        return None
+
+    symmetric_cov = 0.5 * (cov + cov.T)
+    try:
+        eigenvalues, eigenvectors = _torch.linalg.eigh(symmetric_cov)
+    except RuntimeError:
+        return None
+    if bool(_torch.any(eigenvalues < -tol)):
+        return None
+
+    scale = _torch.max(_torch.abs(eigenvalues))
+    rank_tolerance = _torch.finfo(cov.dtype).eps * max(mean.shape[0], 1) * scale
+    if bool(_torch.all(eigenvalues > rank_tolerance)):
+        return None
+
+    return eigenvectors * _torch.sqrt(_torch.clamp(eigenvalues, min=0.0)).unsqueeze(0)
+
+
+def _sample_singular_multivariate_normal(mean, factor, size):
+    """Sample a singular Gaussian through its eigendecomposition factor."""
+
+    sample_shape = _shape_from_size(size)
+    standard_normal = _torch.randn(
+        (*sample_shape, mean.shape[0]),
         dtype=mean.dtype,
         device=mean.device,
     )
-    return _MultivariateNormal(mean, cov).sample(_normal_sample_size(size))
+    return mean + _torch.matmul(standard_normal, factor.T)
+
+
+def multivariate_normal(mean, cov, size=None, *args, **kwargs):
+    """Draw samples with NumPy-compatible validation keyword handling."""
+    _validate_multivariate_normal_check_valid(kwargs.pop("check_valid", "warn"))
+    tol = _validate_multivariate_normal_tol(kwargs.pop("tol", 1e-8))
+    device = _tensor_device(mean, cov)
+    dtype = _floating_distribution_dtype(mean, cov)
+    mean = _validate_multivariate_normal_parameter(
+        mean, "mean", dtype=dtype, device=device
+    )
+    cov = _validate_multivariate_normal_parameter(
+        cov, "cov", dtype=mean.dtype, device=mean.device
+    )
+    try:
+        return _sample_multivariate_normal(mean, cov, size, *args, **kwargs)
+    except ValueError:
+        if args or kwargs:
+            raise
+        factor = _singular_multivariate_normal_factor(mean, cov, tol)
+        if factor is None:
+            raise
+        return _sample_singular_multivariate_normal(mean, factor, size)

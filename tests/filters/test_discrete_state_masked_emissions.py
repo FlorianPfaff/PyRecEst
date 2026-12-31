@@ -1,6 +1,7 @@
 """Regression tests for masked discrete-state emission scaling."""
 
 import numpy as np
+import pytest
 from pyrecest.filters.discrete_state import (
     discrete_forward_backward,
     discrete_forward_backward_time_varying,
@@ -34,6 +35,14 @@ def _assert_masked_result(result, expected_probabilities, expected_offsets):
     np.testing.assert_allclose(result.emission_offsets, expected_offsets)
     np.testing.assert_allclose(result.filtered_probabilities, expected_probabilities)
     np.testing.assert_allclose(result.smoothed_probabilities, expected_probabilities)
+
+
+@pytest.mark.parametrize("invalid", [np.nan, np.inf])
+def test_mask_does_not_hide_invalid_log_likelihoods(invalid):
+    with pytest.raises(ValueError, match="log_likelihood must contain finite values"):
+        discrete_forward_backward(
+            np.array([[invalid, 0.0]]), np.eye(2), valid_state_mask=[False, True]
+        )
 
 
 def test_valid_state_mask_excludes_invalid_emissions_from_hmm_scaling():

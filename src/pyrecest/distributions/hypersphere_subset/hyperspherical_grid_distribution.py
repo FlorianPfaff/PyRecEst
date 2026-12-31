@@ -15,7 +15,6 @@ from pyrecest.backend import (
     linalg,
 )
 
-from ...sampling.hyperspherical_sampler import get_grid_hypersphere
 from .abstract_hypersphere_subset_grid_distribution import (
     AbstractHypersphereSubsetGridDistribution,
 )
@@ -316,6 +315,8 @@ class HypersphericalGridDistribution(
         enforce_pdf_nonnegative : bool
             Whether to enforce non-negativity of grid values in base class.
         """
+        from ...sampling.hyperspherical_sampler import get_grid_hypersphere
+
         if dim < 2:
             raise ValueError("dim must be >= 2")
 

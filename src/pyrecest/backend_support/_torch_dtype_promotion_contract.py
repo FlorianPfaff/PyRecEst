@@ -10,25 +10,29 @@ def patch_pytorch_dtype_promotion_contract() -> None:
     try:
         import numpy as np  # pylint: disable=import-outside-toplevel
         import pyrecest._backend.pytorch as raw_pytorch  # pylint: disable=import-outside-toplevel
-        import pyrecest._backend.pytorch.random as raw_pytorch_random  # pylint: disable=import-outside-toplevel
         import pyrecest.backend as backend  # pylint: disable=import-outside-toplevel
         import torch  # pylint: disable=import-outside-toplevel
-        from pyrecest._backend.pytorch._common import (  # pylint: disable=import-outside-toplevel
-            _normalize_dtype,
-        )
     except (
         ModuleNotFoundError
     ):  # pragma: no cover - PyTorch backend import failed earlier
         return
 
-    _patch_pytorch_repeat_numpy_contract(raw_pytorch, torch)
-    _patch_pytorch_diff_numpy_contract(raw_pytorch, torch)
-    _patch_pytorch_roll_numpy_contract(raw_pytorch, torch, np)
-    _patch_pytorch_transpose_numpy_axes_contract(raw_pytorch, np)
-    _patch_pytorch_pad_constant_values_contract(raw_pytorch, torch, np)
-    _patch_pytorch_creation_numpy_contract(raw_pytorch, torch, np, _normalize_dtype)
-    _patch_pytorch_randint_empty_size_contract(raw_pytorch_random, torch)
+    _patch_pytorch_repeat_numpy_contract(raw_pytorch, backend, torch, np)
+    _patch_pytorch_diff_numpy_contract(raw_pytorch, backend, torch)
+    _patch_pytorch_roll_numpy_contract(raw_pytorch, backend, torch, np)
+    _patch_pytorch_transpose_numpy_axes_contract(raw_pytorch, backend, np)
+    _patch_pytorch_pad_constant_values_contract(raw_pytorch, backend, torch, np)
+    _patch_pytorch_convert_to_wider_dtype(raw_pytorch, backend, torch)
+    _patch_pytorch_assignment_numpy_index_contract(raw_pytorch, backend, torch, np)
+    _patch_pytorch_logical_device_contract(raw_pytorch, backend, torch)
+    _patch_pytorch_comparison_device_contract(raw_pytorch, backend, torch)
+    _patch_pytorch_binary_device_contract(raw_pytorch, backend, torch)
+    _patch_pytorch_linspace_integer_dtype_contract(raw_pytorch, backend, torch)
+    _patch_pytorch_arraylike_helper_contract(raw_pytorch, backend, torch)
+    _patch_pytorch_concatenate_axis_none_contract(raw_pytorch, backend, torch)
 
+
+def _patch_pytorch_convert_to_wider_dtype(raw_pytorch, backend, torch):
     original_convert = raw_pytorch.convert_to_wider_dtype
     if getattr(original_convert, "_pyrecest_torch_promotion_contract", False):
         if getattr(backend, "__backend_name__", None) == "pytorch":
@@ -102,18 +106,8 @@ def _pytorch_repeat_counts(repeats, *, numpy_module, torch_module, device):
     return repeat_counts
 
 
-def _patch_pytorch_repeat_numpy_contract(raw_pytorch, torch) -> None:
+def _patch_pytorch_repeat_numpy_contract(raw_pytorch, backend, torch, np) -> None:
     """Make raw/public PyTorch repeat follow the PyRecEst NumPy-style contract."""
-    try:
-        import numpy as np  # pylint: disable=import-outside-toplevel
-    except ModuleNotFoundError:  # pragma: no cover - NumPy is a core dependency
-        return
-
-    try:
-        import pyrecest.backend as backend  # pylint: disable=import-outside-toplevel
-    except ModuleNotFoundError:  # pragma: no cover - import fails before this module
-        backend = None
-
     original_repeat = raw_pytorch.repeat
     if getattr(original_repeat, "_pyrecest_numpy_contract", False):
         return
@@ -142,17 +136,12 @@ def _patch_pytorch_repeat_numpy_contract(raw_pytorch, torch) -> None:
     repeat.__doc__ = getattr(original_repeat, "__doc__", None)
     repeat._pyrecest_numpy_contract = True
     raw_pytorch.repeat = repeat
-    if backend is not None and getattr(backend, "__backend_name__", None) == "pytorch":
+    if getattr(backend, "__backend_name__", None) == "pytorch":
         backend.repeat = repeat
 
 
-def _patch_pytorch_diff_numpy_contract(raw_pytorch, torch) -> None:
+def _patch_pytorch_diff_numpy_contract(raw_pytorch, backend, torch) -> None:
     """Make raw/public PyTorch diff follow the PyRecEst NumPy-style contract."""
-    try:
-        import pyrecest.backend as backend  # pylint: disable=import-outside-toplevel
-    except ModuleNotFoundError:  # pragma: no cover - import fails before this module
-        backend = None
-
     original_diff = raw_pytorch.diff
     if getattr(original_diff, "_pyrecest_numpy_contract", False):
         return
@@ -204,7 +193,7 @@ def _patch_pytorch_diff_numpy_contract(raw_pytorch, torch) -> None:
     diff.__doc__ = getattr(original_diff, "__doc__", None)
     diff._pyrecest_numpy_contract = True
     raw_pytorch.diff = diff
-    if backend is not None and getattr(backend, "__backend_name__", None) == "pytorch":
+    if getattr(backend, "__backend_name__", None) == "pytorch":
         backend.diff = diff
 
 
@@ -258,16 +247,9 @@ def _pytorch_roll_pairs(shift, axis, ndim: int, np, torch):
     return tuple(shift_by_axis.values()), tuple(shift_by_axis.keys())
 
 
-def _patch_pytorch_roll_numpy_contract(raw_pytorch, torch, np) -> None:
+def _patch_pytorch_roll_numpy_contract(raw_pytorch, backend, torch, np) -> None:
     """Make raw/public PyTorch roll accept NumPy-style array-like inputs."""
-    try:
-        import pyrecest.backend as backend  # pylint: disable=import-outside-toplevel
-    except ModuleNotFoundError:  # pragma: no cover - import fails before this module
-        backend = None
-
-    active_pytorch_backend = (
-        backend is not None and getattr(backend, "__backend_name__", None) == "pytorch"
-    )
+    active_pytorch_backend = getattr(backend, "__backend_name__", None) == "pytorch"
     original_roll = raw_pytorch.roll
     if getattr(original_roll, "_pyrecest_numpy_contract", False):
         if active_pytorch_backend:
@@ -322,19 +304,11 @@ def _normalize_transpose_axes(axes, np):
     return tuple(_operator_index(axis) for axis in axes_array.tolist())
 
 
-def _patch_pytorch_transpose_numpy_axes_contract(raw_pytorch, np) -> None:
+def _patch_pytorch_transpose_numpy_axes_contract(raw_pytorch, backend, np) -> None:
     """Make raw/public PyTorch transpose accept NumPy-style axes arrays."""
-    try:
-        import pyrecest.backend as backend  # pylint: disable=import-outside-toplevel
-    except ModuleNotFoundError:  # pragma: no cover - import fails before this module
-        backend = None
-
     original_transpose = raw_pytorch.transpose
     if getattr(original_transpose, "_pyrecest_numpy_axes_contract", False):
-        if (
-            backend is not None
-            and getattr(backend, "__backend_name__", None) == "pytorch"
-        ):
+        if getattr(backend, "__backend_name__", None) == "pytorch":
             backend.transpose = original_transpose
         return
 
@@ -348,266 +322,8 @@ def _patch_pytorch_transpose_numpy_axes_contract(raw_pytorch, np) -> None:
     transpose.__doc__ = getattr(original_transpose, "__doc__", None)
     transpose._pyrecest_numpy_axes_contract = True
     raw_pytorch.transpose = transpose
-    if backend is not None and getattr(backend, "__backend_name__", None) == "pytorch":
+    if getattr(backend, "__backend_name__", None) == "pytorch":
         backend.transpose = transpose
-
-
-def _normalize_creation_shape(shape, torch, np):
-    """Return a tuple of Python integers for NumPy-style shape inputs."""
-    if torch.is_tensor(shape):
-        shape = shape.detach().cpu().numpy()
-    shape_array = np.asarray(shape)
-    if shape_array.shape == ():
-        normalized_shape = (_operator_index(shape_array.item()),)
-    else:
-        normalized_shape = tuple(
-            _operator_index(one_dimension) for one_dimension in shape_array.tolist()
-        )
-    if any(one_dimension < 0 for one_dimension in normalized_shape):
-        raise ValueError("negative dimensions are not allowed")
-    return normalized_shape
-
-
-def _patch_pytorch_creation_numpy_contract(
-    raw_pytorch,
-    torch,
-    np,
-    normalize_dtype,
-) -> None:
-    """Make raw/public PyTorch creation helpers accept NumPy shapes and dtypes."""
-    try:
-        import pyrecest.backend as backend  # pylint: disable=import-outside-toplevel
-    except ModuleNotFoundError:  # pragma: no cover - import fails before this module
-        backend = None
-
-    active_pytorch_backend = (
-        backend is not None and getattr(backend, "__backend_name__", None) == "pytorch"
-    )
-
-    def _wrap_creation_helper(helper_name, torch_helper, *, has_fill_value=False):
-        original_helper = getattr(raw_pytorch, helper_name)
-        if getattr(original_helper, "_pyrecest_numpy_contract", False):
-            if active_pytorch_backend:
-                setattr(backend, helper_name, original_helper)
-            return original_helper
-
-        if has_fill_value:
-
-            def creation_helper(shape, fill_value, dtype=None, *args, **kwargs):
-                return torch_helper(
-                    _normalize_creation_shape(shape, torch, np),
-                    fill_value,
-                    *args,
-                    dtype=normalize_dtype(dtype),
-                    **kwargs,
-                )
-
-        else:
-
-            def creation_helper(shape, dtype=None, *args, **kwargs):
-                return torch_helper(
-                    _normalize_creation_shape(shape, torch, np),
-                    *args,
-                    dtype=normalize_dtype(dtype),
-                    **kwargs,
-                )
-
-        creation_helper.__name__ = getattr(original_helper, "__name__", helper_name)
-        creation_helper.__doc__ = getattr(original_helper, "__doc__", None)
-        creation_helper._pyrecest_numpy_contract = True
-        return creation_helper
-
-    for helper_name, torch_helper, has_fill_value in (
-        ("empty", torch.empty, False),
-        ("zeros", torch.zeros, False),
-        ("ones", torch.ones, False),
-        ("full", torch.full, True),
-    ):
-        helper = _wrap_creation_helper(
-            helper_name,
-            torch_helper,
-            has_fill_value=has_fill_value,
-        )
-        setattr(raw_pytorch, helper_name, helper)
-        if active_pytorch_backend:
-            setattr(backend, helper_name, helper)
-
-
-def _shape_has_zero_dimension(shape) -> bool:
-    """Return whether a shape requests no samples."""
-    return any(dimension == 0 for dimension in shape)
-
-
-def _empty_randint_tensor(shape, *, dtype, device, out, torch):
-    """Return or write an empty integer sample tensor."""
-    result = torch.empty(shape, dtype=dtype, device=device)
-    if out is not None:
-        out.copy_(result)
-        return out
-    return result
-
-
-def _empty_scalar_randint_result(shape, kwargs, raw_pytorch_random, torch):
-    """Return an empty scalar-bound randint result using Torch keyword semantics."""
-    kwargs = dict(kwargs)
-    dtype = raw_pytorch_random._normalize_random_dtype(
-        kwargs.pop("dtype", None),
-        default=torch.int64,
-    )
-    device = kwargs.pop("device", None)
-    generator = kwargs.pop("generator", None)
-    out = kwargs.pop("out", None)
-    layout = kwargs.pop("layout", torch.strided)
-    requires_grad = kwargs.pop("requires_grad", False)
-    pin_memory = kwargs.pop("pin_memory", False)
-    if kwargs:
-        unexpected = ", ".join(sorted(kwargs))
-        raise TypeError(f"Unexpected keyword argument(s): {unexpected}")
-    del generator
-
-    result = torch.empty(
-        shape,
-        dtype=dtype,
-        device=device,
-        layout=layout,
-        requires_grad=requires_grad,
-        pin_memory=pin_memory,
-    )
-    if out is not None:
-        out.copy_(result)
-        return out
-    return result
-
-
-def _empty_array_randint_result_or_none(
-    low,
-    high,
-    size,
-    args,
-    kwargs,
-    raw_pytorch_random,
-    torch,
-):
-    """Return an empty array-bound randint result, or ``None`` for non-empty draws."""
-    if args:
-        return None
-
-    kwargs = dict(kwargs)
-    dtype = raw_pytorch_random._normalize_random_dtype(
-        kwargs.pop("dtype", None),
-        default=torch.int64,
-    )
-    device = kwargs.pop("device", None)
-    generator = kwargs.pop("generator", None)
-    out = kwargs.pop("out", None)
-    if kwargs:
-        unexpected = ", ".join(sorted(kwargs))
-        raise TypeError(f"Unexpected keyword argument(s): {unexpected}")
-    del generator
-
-    device = raw_pytorch_random._randint_device(low, high, device=device)
-    low = torch.as_tensor(low, device=device)
-    high = torch.as_tensor(high, device=device)
-    raw_pytorch_random._validate_randint_array_bound("low", low)
-    raw_pytorch_random._validate_randint_array_bound("high", high)
-    sample_shape = raw_pytorch_random._randint_array_size(size, low, high)
-    try:
-        torch.broadcast_to(low, sample_shape)
-        torch.broadcast_to(high, sample_shape)
-    except RuntimeError as exc:
-        raise ValueError("size, low, and high could not be broadcast together") from exc
-
-    if not _shape_has_zero_dimension(sample_shape):
-        return None
-    return _empty_randint_tensor(
-        sample_shape,
-        dtype=dtype,
-        device=device,
-        out=out,
-        torch=torch,
-    )
-
-
-def _patch_pytorch_randint_empty_size_contract(raw_pytorch_random, torch) -> None:
-    """Make PyTorch randint match NumPy for empty outputs with invalid bounds."""
-    try:
-        import pyrecest.backend as backend  # pylint: disable=import-outside-toplevel
-    except ModuleNotFoundError:  # pragma: no cover - import fails before this module
-        backend = None
-
-    active_pytorch_backend = (
-        backend is not None and getattr(backend, "__backend_name__", None) == "pytorch"
-    )
-    backend_random = (
-        getattr(backend, "random", None) if active_pytorch_backend else None
-    )
-    original_randint = raw_pytorch_random.randint
-    if getattr(original_randint, "_pyrecest_empty_size_contract", False):
-        if active_pytorch_backend and backend_random is not None:
-            backend_random.randint = original_randint
-        return
-
-    def randint(low, high=None, size=None, *args, **kwargs):
-        kwargs = raw_pytorch_random._normalize_torch_dtype_kwargs(kwargs)
-        if high is None:
-            if low is None:
-                return original_randint(low, high, size, *args, **kwargs)
-            if raw_pytorch_random._is_array_parameter(low):
-                empty_result = _empty_array_randint_result_or_none(
-                    0,
-                    low,
-                    size,
-                    args,
-                    kwargs,
-                    raw_pytorch_random,
-                    torch,
-                )
-                if empty_result is not None:
-                    return empty_result
-                return original_randint(low, high, size, *args, **kwargs)
-
-            sample_shape = raw_pytorch_random._randint_size(size)
-            if not args and _shape_has_zero_dimension(sample_shape):
-                return _empty_scalar_randint_result(
-                    sample_shape,
-                    kwargs,
-                    raw_pytorch_random,
-                    torch,
-                )
-            return original_randint(low, high, size, *args, **kwargs)
-
-        if raw_pytorch_random._is_array_parameter(
-            low
-        ) or raw_pytorch_random._is_array_parameter(high):
-            empty_result = _empty_array_randint_result_or_none(
-                low,
-                high,
-                size,
-                args,
-                kwargs,
-                raw_pytorch_random,
-                torch,
-            )
-            if empty_result is not None:
-                return empty_result
-            return original_randint(low, high, size, *args, **kwargs)
-
-        sample_shape = raw_pytorch_random._randint_size(size)
-        if not args and _shape_has_zero_dimension(sample_shape):
-            return _empty_scalar_randint_result(
-                sample_shape,
-                kwargs,
-                raw_pytorch_random,
-                torch,
-            )
-        return original_randint(low, high, size, *args, **kwargs)
-
-    randint.__name__ = getattr(original_randint, "__name__", "randint")
-    randint.__doc__ = getattr(original_randint, "__doc__", None)
-    randint._pyrecest_empty_size_contract = True
-    raw_pytorch_random.randint = randint
-    if active_pytorch_backend and backend_random is not None:
-        backend_random.randint = randint
 
 
 def _normalize_pad_pairs(pad_width, ndim, np):
@@ -673,13 +389,10 @@ def _constant_pad(values, pad_width, constant_values, torch, np):
     return result
 
 
-def _patch_pytorch_pad_constant_values_contract(raw_pytorch, torch, np) -> None:
+def _patch_pytorch_pad_constant_values_contract(
+    raw_pytorch, backend, torch, np
+) -> None:
     """Make raw/public PyTorch pad accept NumPy-style constant_values."""
-    try:
-        import pyrecest.backend as backend  # pylint: disable=import-outside-toplevel
-    except ModuleNotFoundError:  # pragma: no cover - import fails before this module
-        backend = None
-
     original_pad = raw_pytorch.pad
     if getattr(original_pad, "_pyrecest_constant_values_contract", False):
         return
@@ -700,5 +413,444 @@ def _patch_pytorch_pad_constant_values_contract(raw_pytorch, torch, np) -> None:
     pad.__doc__ = getattr(original_pad, "__doc__", None)
     pad._pyrecest_constant_values_contract = True
     raw_pytorch.pad = pad
-    if backend is not None and getattr(backend, "__backend_name__", None) == "pytorch":
+    if getattr(backend, "__backend_name__", None) == "pytorch":
         backend.pad = pad
+
+
+def _pytorch_numpy_index_array(index, numpy_module, torch_module):
+    """Return tensor indices for NumPy index arrays before helper len() checks."""
+    if not isinstance(index, numpy_module.ndarray):
+        return index
+    if numpy_module.issubdtype(index.dtype, numpy_module.bool_):
+        return torch_module.as_tensor(index, dtype=torch_module.bool)
+    if numpy_module.issubdtype(index.dtype, numpy_module.integer):
+        return torch_module.as_tensor(index, dtype=torch_module.long)
+    return index
+
+
+def _is_pytorch_scalar_coordinate_index(index, torch_module, numpy_module):
+    """Return whether ``index`` is an integer scalar coordinate component."""
+    if isinstance(index, (bool, numpy_module.bool_)):
+        return False
+
+    if torch_module.is_tensor(index):
+        if index.ndim != 0:
+            return False
+        if (
+            index.dtype in {torch_module.bool, torch_module.uint8}
+            or index.dtype.is_floating_point
+            or index.dtype.is_complex
+        ):
+            return False
+        return True
+
+    if isinstance(index, numpy_module.ndarray):
+        if index.shape != ():
+            return False
+        if (
+            numpy_module.issubdtype(index.dtype, numpy_module.bool_)
+            or numpy_module.issubdtype(index.dtype, numpy_module.floating)
+            or numpy_module.issubdtype(index.dtype, numpy_module.complexfloating)
+        ):
+            return False
+        index = index.item()
+
+    try:
+        _operator_index(index)
+    except TypeError:
+        return False
+    return True
+
+
+def _pytorch_scalar_coordinate_index(index, torch_module, numpy_module) -> int:
+    """Return a Python int coordinate component."""
+    if torch_module.is_tensor(index):
+        index = index.item()
+    elif isinstance(index, numpy_module.ndarray):
+        index = index.item()
+    return _operator_index(index)
+
+
+def _pytorch_singleton_coordinate_sequence(indices, torch_module, numpy_module):
+    """Normalize ``[(i, j, ...)]`` to ``(i, j, ...)`` before vectorization checks."""
+    if not isinstance(indices, (list, tuple)) or len(indices) != 1:
+        return None
+
+    coordinate = indices[0]
+    if not isinstance(coordinate, (list, tuple)) or not coordinate:
+        return None
+
+    if not all(
+        _is_pytorch_scalar_coordinate_index(component, torch_module, numpy_module)
+        for component in coordinate
+    ):
+        return None
+
+    return tuple(
+        _pytorch_scalar_coordinate_index(component, torch_module, numpy_module)
+        for component in coordinate
+    )
+
+
+def _wrap_assignment_numpy_index_helper(original_helper, torch_module, numpy_module):
+    """Normalize NumPy index arrays before assignment helper len() checks."""
+    if getattr(original_helper, "_pyrecest_numpy_index_contract", False):
+        return original_helper
+
+    def assignment(x, values, indices, axis=0):
+        singleton_coordinate = _pytorch_singleton_coordinate_sequence(
+            indices,
+            torch_module,
+            numpy_module,
+        )
+        if singleton_coordinate is not None:
+            indices = singleton_coordinate
+        else:
+            indices = _pytorch_numpy_index_array(indices, numpy_module, torch_module)
+        return original_helper(x, values, indices, axis=axis)
+
+    assignment.__name__ = getattr(original_helper, "__name__", "assignment")
+    assignment.__doc__ = getattr(original_helper, "__doc__", None)
+    assignment._pyrecest_numpy_index_contract = True
+    return assignment
+
+
+def _patch_pytorch_assignment_numpy_index_contract(
+    raw_pytorch, backend, torch, np
+) -> None:
+    """Make PyTorch assignment helpers accept NumPy integer and boolean indices."""
+    helper_names = ("assignment", "assignment_by_sum")
+    if all(
+        getattr(
+            getattr(raw_pytorch, helper_name, None),
+            "_pyrecest_numpy_index_contract",
+            False,
+        )
+        for helper_name in helper_names
+    ):
+        if getattr(backend, "__backend_name__", None) == "pytorch":
+            for helper_name in helper_names:
+                setattr(backend, helper_name, getattr(raw_pytorch, helper_name))
+        return
+    for helper_name in helper_names:
+        wrapped_helper = _wrap_assignment_numpy_index_helper(
+            getattr(raw_pytorch, helper_name),
+            torch,
+            np,
+        )
+        setattr(raw_pytorch, helper_name, wrapped_helper)
+        if getattr(backend, "__backend_name__", None) == "pytorch":
+            setattr(backend, helper_name, wrapped_helper)
+
+
+def _preferred_pytorch_device(torch_module, *values):
+    """Return a non-CPU tensor device when mixed-device operands are present."""
+    for value in values:
+        if torch_module.is_tensor(value) and value.device.type != "cpu":
+            return value.device
+    for value in values:
+        if torch_module.is_tensor(value):
+            return value.device
+    return None
+
+
+def _as_pytorch_tensor_on_device(value, torch_module, *, device, dtype=None):
+    """Return ``value`` as a tensor on ``device``."""
+    if torch_module.is_tensor(value):
+        if device is not None and value.device != device:
+            value = value.to(device=device)
+        if dtype is not None and value.dtype != dtype:
+            value = value.to(dtype=dtype)
+        return value
+    return torch_module.as_tensor(value, dtype=dtype, device=device)
+
+
+def _patch_pytorch_logical_device_contract(raw_pytorch, backend, torch) -> None:
+    """Keep logical helpers on an existing non-CPU tensor device."""
+    helper_names = ("logical_and", "where")
+    if all(
+        getattr(
+            getattr(raw_pytorch, helper_name, None),
+            "_pyrecest_device_contract",
+            False,
+        )
+        for helper_name in helper_names
+    ):
+        if getattr(backend, "__backend_name__", None) == "pytorch":
+            for helper_name in helper_names:
+                setattr(backend, helper_name, getattr(raw_pytorch, helper_name))
+        return
+    original_logical_and = raw_pytorch.logical_and
+    original_where = raw_pytorch.where
+
+    def logical_and(x, y):
+        device = _preferred_pytorch_device(torch, x, y)
+        return torch.logical_and(
+            _as_pytorch_tensor_on_device(x, torch, device=device),
+            _as_pytorch_tensor_on_device(y, torch, device=device),
+        )
+
+    def where(condition, x=None, y=None):
+        device = _preferred_pytorch_device(torch, condition, x, y)
+        condition = _as_pytorch_tensor_on_device(
+            condition,
+            torch,
+            device=device,
+            dtype=torch.bool,
+        )
+
+        if x is None and y is None:
+            return torch.where(condition)
+        if x is None or y is None:
+            raise ValueError("either both or neither of x and y should be given")
+
+        x = _as_pytorch_tensor_on_device(x, torch, device=device)
+        y = _as_pytorch_tensor_on_device(y, torch, device=device)
+        result_dtype = torch.result_type(x, y)
+        return torch.where(
+            condition,
+            x.to(dtype=result_dtype),
+            y.to(dtype=result_dtype),
+        )
+
+    logical_and.__name__ = getattr(original_logical_and, "__name__", "logical_and")
+    logical_and.__doc__ = getattr(original_logical_and, "__doc__", None)
+    logical_and._pyrecest_device_contract = True
+    where.__name__ = getattr(original_where, "__name__", "where")
+    where.__doc__ = getattr(original_where, "__doc__", None)
+    where._pyrecest_device_contract = True
+
+    raw_pytorch.logical_and = logical_and
+    raw_pytorch.where = where
+    if getattr(backend, "__backend_name__", None) == "pytorch":
+        backend.logical_and = logical_and
+        backend.where = where
+
+
+def _is_array_like_operand(value):
+    if isinstance(value, (str, bytes)):
+        return False
+    return isinstance(value, (list, tuple)) or hasattr(value, "__array__")
+
+
+def _binary_operand(value, torch_module, *, box_array_like, device):
+    if torch_module.is_tensor(value):
+        if device is not None and value.device != device:
+            return value.to(device=device)
+        return value
+    if box_array_like and _is_array_like_operand(value):
+        return torch_module.as_tensor(value, device=device)
+    return value
+
+
+def _wrap_binary_device_helper(original_helper, torch_module, *, box_x2):
+    def binary_helper(x1, x2, *args, **kwargs):
+        device = _preferred_pytorch_device(torch_module, x1, x2)
+        x1 = _binary_operand(x1, torch_module, box_array_like=True, device=device)
+        x2 = _binary_operand(x2, torch_module, box_array_like=box_x2, device=device)
+        return original_helper(x1, x2, *args, **kwargs)
+
+    binary_helper.__name__ = getattr(original_helper, "__name__", "binary_helper")
+    binary_helper.__doc__ = getattr(original_helper, "__doc__", None)
+    binary_helper._pyrecest_device_contract = True
+    return binary_helper
+
+
+def _wrap_tensor_binary_device_helper(original_helper, torch_module):
+    def binary_helper(x1, x2, *args, **kwargs):
+        device = _preferred_pytorch_device(torch_module, x1, x2)
+        x1 = _as_pytorch_tensor_on_device(x1, torch_module, device=device)
+        x2 = _as_pytorch_tensor_on_device(x2, torch_module, device=device)
+        return original_helper(x1, x2, *args, **kwargs)
+
+    binary_helper.__name__ = getattr(original_helper, "__name__", "binary_helper")
+    binary_helper.__doc__ = getattr(original_helper, "__doc__", None)
+    binary_helper._pyrecest_device_contract = True
+    return binary_helper
+
+
+def _patch_pytorch_comparison_device_contract(raw_pytorch, backend, torch) -> None:
+    """Make PyTorch comparison helpers accept NumPy-style array-like inputs."""
+    helper_names = (
+        "greater",
+        "less",
+        "logical_or",
+        "equal",
+        "less_equal",
+        "array_equal",
+    )
+    if all(
+        getattr(
+            getattr(raw_pytorch, helper_name, None), "_pyrecest_device_contract", False
+        )
+        for helper_name in helper_names
+    ):
+        if getattr(backend, "__backend_name__", None) == "pytorch":
+            for helper_name in helper_names:
+                setattr(backend, helper_name, getattr(raw_pytorch, helper_name))
+        return
+    for helper_name in helper_names:
+        wrapped_helper = _wrap_tensor_binary_device_helper(
+            getattr(raw_pytorch, helper_name),
+            torch,
+        )
+        setattr(raw_pytorch, helper_name, wrapped_helper)
+        if getattr(backend, "__backend_name__", None) == "pytorch":
+            setattr(backend, helper_name, wrapped_helper)
+
+
+def _patch_pytorch_binary_device_contract(raw_pytorch, backend, torch) -> None:
+    """Keep boxed PyTorch binary helper operands on an existing non-CPU device."""
+    helpers = {
+        "arctan2": True,
+        "mod": False,
+        "power": False,
+    }
+    if all(
+        getattr(
+            getattr(raw_pytorch, helper_name, None), "_pyrecest_device_contract", False
+        )
+        for helper_name in helpers
+    ):
+        if getattr(backend, "__backend_name__", None) == "pytorch":
+            for helper_name in helpers:
+                setattr(backend, helper_name, getattr(raw_pytorch, helper_name))
+        return
+
+    for helper_name, box_x2 in helpers.items():
+        wrapped_helper = _wrap_binary_device_helper(
+            getattr(raw_pytorch, helper_name),
+            torch,
+            box_x2=box_x2,
+        )
+        setattr(raw_pytorch, helper_name, wrapped_helper)
+        if getattr(backend, "__backend_name__", None) == "pytorch":
+            setattr(backend, helper_name, wrapped_helper)
+
+
+def _integer_torch_dtype(dtype, raw_pytorch, torch):
+    """Return an explicit integer torch dtype, or ``None`` for non-integers."""
+    if dtype is None:
+        return None
+    try:
+        torch_dtype = raw_pytorch.as_dtype(dtype)
+    except (KeyError, TypeError, ValueError):
+        return None
+    integer_dtypes = {
+        torch.uint8,
+        torch.int8,
+        torch.int16,
+        torch.int32,
+        torch.int64,
+    }
+    return torch_dtype if torch_dtype in integer_dtypes else None
+
+
+def _patch_pytorch_linspace_integer_dtype_contract(raw_pytorch, backend, torch) -> None:
+    """Make PyTorch linspace match NumPy flooring for explicit integer dtypes."""
+    original_linspace = raw_pytorch.linspace
+    if getattr(original_linspace, "_pyrecest_integer_dtype_contract", False):
+        if getattr(backend, "__backend_name__", None) == "pytorch":
+            backend.linspace = original_linspace
+        return
+
+    def linspace(start, stop, num=50, endpoint=True, dtype=None):
+        integer_dtype = _integer_torch_dtype(dtype, raw_pytorch, torch)
+        if integer_dtype is None:
+            return original_linspace(
+                start,
+                stop,
+                num=num,
+                endpoint=endpoint,
+                dtype=dtype,
+            )
+        values = original_linspace(start, stop, num=num, endpoint=endpoint, dtype=None)
+        return torch.floor(values).to(dtype=integer_dtype)
+
+    linspace.__name__ = getattr(original_linspace, "__name__", "linspace")
+    linspace.__doc__ = getattr(original_linspace, "__doc__", None)
+    linspace._pyrecest_integer_dtype_contract = True
+    raw_pytorch.linspace = linspace
+    if getattr(backend, "__backend_name__", None) == "pytorch":
+        backend.linspace = linspace
+
+
+def _arraylike_tensor(value, raw_pytorch, torch):
+    """Return array-like helper input as a PyTorch tensor."""
+    if torch.is_tensor(value):
+        return value
+    return raw_pytorch.array(value)
+
+
+def _wrap_arraylike_unary_helper(original_helper, raw_pytorch, torch):
+    """Normalize NumPy-style array-like inputs before tensor-only helpers."""
+    if getattr(original_helper, "_pyrecest_arraylike_contract", False):
+        return original_helper
+
+    def unary_helper(input, *args, **kwargs):  # pylint: disable=redefined-builtin
+        return original_helper(
+            _arraylike_tensor(input, raw_pytorch, torch),
+            *args,
+            **kwargs,
+        )
+
+    unary_helper.__name__ = getattr(original_helper, "__name__", "unary_helper")
+    unary_helper.__doc__ = getattr(original_helper, "__doc__", None)
+    unary_helper._pyrecest_arraylike_contract = True
+    return unary_helper
+
+
+def _patch_pytorch_arraylike_helper_contract(raw_pytorch, backend, torch) -> None:
+    """Make tensor-like PyTorch helpers accept NumPy-style array-like inputs."""
+    helper_names = ("isfinite", "isinf", "isnan", "isreal")
+    if all(
+        getattr(
+            getattr(raw_pytorch, helper_name, None),
+            "_pyrecest_arraylike_contract",
+            False,
+        )
+        for helper_name in helper_names
+    ):
+        if getattr(backend, "__backend_name__", None) == "pytorch":
+            for helper_name in helper_names:
+                setattr(backend, helper_name, getattr(raw_pytorch, helper_name))
+        return
+
+    for helper_name in helper_names:
+        wrapped_helper = _wrap_arraylike_unary_helper(
+            getattr(raw_pytorch, helper_name),
+            raw_pytorch,
+            torch,
+        )
+        setattr(raw_pytorch, helper_name, wrapped_helper)
+        if getattr(backend, "__backend_name__", None) == "pytorch":
+            setattr(backend, helper_name, wrapped_helper)
+
+
+def _patch_pytorch_concatenate_axis_none_contract(raw_pytorch, backend, torch) -> None:
+    """Make PyTorch concatenate flatten inputs when axis is ``None``."""
+    original_concatenate = raw_pytorch.concatenate
+    if getattr(original_concatenate, "_pyrecest_axis_none_contract", False):
+        if getattr(backend, "__backend_name__", None) == "pytorch":
+            backend.concatenate = original_concatenate
+        return
+
+    def concatenate(seq, axis=0, out=None):
+        tensors = [raw_pytorch.array(item) for item in seq]
+        if axis is None:
+            tensors = [tensor.reshape(-1) for tensor in tensors]
+            axis_arg = 0
+        else:
+            axis_arg = _operator_index(axis)
+        tensors = raw_pytorch.convert_to_wider_dtype(tensors)
+        return torch.cat(tensors, dim=axis_arg, out=out)
+
+    concatenate.__name__ = getattr(original_concatenate, "__name__", "concatenate")
+    concatenate.__doc__ = getattr(original_concatenate, "__doc__", None)
+    concatenate._pyrecest_axis_none_contract = True
+    raw_pytorch.concatenate = concatenate
+    if getattr(backend, "__backend_name__", None) == "pytorch":
+        backend.concatenate = concatenate
+
+
+__all__ = ["patch_pytorch_dtype_promotion_contract"]

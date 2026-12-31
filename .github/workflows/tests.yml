@@ -189,8 +189,14 @@ jobs:
           /tmp/pyrecest-default-wheel/bin/python -m pip install dist/*.whl
           /tmp/pyrecest-default-wheel/bin/python - <<'PY'
           import pyrecest
+          from pyrecest.sampling.leopardi_sampler import get_partition_points_cartesian
+          from pyrecest._backend._shared_numpy import random
+          from pyrecest._backend.capabilities import validate_api_backend_capabilities
           from pyrecest.filters import KalmanFilter
 
+          assert get_partition_points_cartesian(2, 4).shape == (4, 3)
+          assert random.choice.__module__ == random.__name__
+          assert not validate_api_backend_capabilities()
           print(f"Installed pyrecest {pyrecest.__version__}")
           print(f"Resolved baseline filter {KalmanFilter.__name__}")
           PY

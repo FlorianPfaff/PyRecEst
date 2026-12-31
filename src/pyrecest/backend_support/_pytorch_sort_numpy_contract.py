@@ -6,12 +6,16 @@ from operator import index as _operator_index
 
 import numpy as _np
 
+from pyrecest.backend_support._argsort_contract import (
+    ARGSORT_DEFAULT_AXIS,
+    resolve_argsort_axis,
+)
+
 _SORT_KIND_MESSAGE = (
     "sort kind must be one of 'quicksort', 'heapsort', 'stable', or 'mergesort'"
 )
 _SORT_CONFLICT_MESSAGE = "sort() got both 'kind' and 'stable' arguments"
 _ARGSORT_CONFLICT_MESSAGE = "argsort() got conflicting 'kind' and 'stable' arguments"
-_ARGSORT_DEFAULT_AXIS = object()
 
 
 def _normalize_bool_flag(value, name, *, allow_none=False):
@@ -44,8 +48,6 @@ def resolve_sort_stability(kind, stable):
         raise ValueError(_SORT_CONFLICT_MESSAGE)
     if kind is None:
         return _normalize_bool_flag(stable, "stable", allow_none=True)
-    if stable is not None:
-        raise TypeError(_SORT_CONFLICT_MESSAGE)
     if kind in {"stable", "mergesort"}:
         return True
     if kind in {"quicksort", "heapsort"}:
@@ -83,10 +85,11 @@ def sort_axis_none(
 
 
 def patch_argsort_stability_contract() -> None:
-    """Patch PyTorch argsort to reject simultaneous ``kind`` and ``stable``."""
+    """Adapt PyTorch argsort for NumPy inputs, axes and sorting options."""
     try:
         import pyrecest._backend.pytorch as raw_pytorch  # pylint: disable=import-outside-toplevel
         import pyrecest.backend as backend  # pylint: disable=import-outside-toplevel
+        import torch  # pylint: disable=import-outside-toplevel
     except ModuleNotFoundError:  # pragma: no cover - PyTorch backend may be unavailable
         return
 
@@ -100,7 +103,7 @@ def patch_argsort_stability_contract() -> None:
 
     def argsort(
         a,
-        axis=_ARGSORT_DEFAULT_AXIS,
+        axis=ARGSORT_DEFAULT_AXIS,
         kind=None,
         order=None,
         *,
@@ -112,37 +115,25 @@ def patch_argsort_stability_contract() -> None:
             raise ValueError(_ARGSORT_CONFLICT_MESSAGE)
         stable = _normalize_bool_flag(stable, "stable", allow_none=True)
         descending = _normalize_bool_flag(descending, "descending")
-        if axis is _ARGSORT_DEFAULT_AXIS:
-            return original_argsort(
-                a,
-                kind=kind,
-                order=order,
-                stable=stable,
-                dim=dim,
-                descending=descending,
-            )
-        return original_argsort(
-            a,
-            axis=axis,
-            kind=kind,
-            order=order,
-            stable=stable,
-            dim=dim,
+        axis = resolve_argsort_axis(axis, dim, torch)
+        if order is not None:
+            raise ValueError("order is not supported by the PyTorch backend")
+        stable = resolve_sort_stability(kind, stable)
+        values = raw_pytorch.array(a)
+        if axis is None:
+            values = values.reshape(-1)
+            axis = 0
+        return torch.argsort(
+            values,
+            dim=axis,
             descending=descending,
+            stable=stable if stable is not None else False,
         )
 
     argsort.__name__ = getattr(original_argsort, "__name__", "argsort")
     argsort.__doc__ = getattr(original_argsort, "__doc__", None)
-    argsort._pyrecest_arraylike_contract = getattr(
-        original_argsort,
-        "_pyrecest_arraylike_contract",
-        True,
-    )
-    argsort._pyrecest_numpy_contract = getattr(
-        original_argsort,
-        "_pyrecest_numpy_contract",
-        True,
-    )
+    argsort._pyrecest_arraylike_contract = True
+    argsort._pyrecest_numpy_contract = True
     argsort._pyrecest_argsort_stability_contract = True
     raw_pytorch.argsort = argsort
     if getattr(backend, "__backend_name__", None) == "pytorch":

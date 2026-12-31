@@ -9,11 +9,11 @@ from __future__ import annotations
 
 from pyrecest import _patch_jax_facade, _patch_pytorch_facade, backend
 from pyrecest import _backend_runtime_patches as runtime
-from pyrecest._backend import capabilities
 from pyrecest._backend_submodules import _adapt_pytorch_contracts
 from pyrecest.backend_support import _install_jax_support, _install_pytorch_support
 from pyrecest.backend_support import _pytorch_trapezoid_numpy_contract as triangular
 from pyrecest.backend_support import _random_uniform_empty_contract as uniform
+from pyrecest.backend_support._argsort_contract import patch_jax_argsort_contract
 from pyrecest.backend_support._jax_array_from_sparse_contract import (
     patch_jax_array_from_sparse_flat_index_contract,
 )
@@ -54,8 +54,7 @@ def _install_pytorch_contracts() -> None:
     _patch_pytorch_facade()
     patch_pytorch_copy_export_contract()
     uniform._patch_pytorch_uniform_empty_bounds_contract()
-    capabilities._patch_pytorch_argsort_contracts()
-    capabilities._patch_pytorch_dot_outer_device_contract()
+    patch_argsort_stability_contract()
     _install_pytorch_support()
     _install_pytorch_tools()
 
@@ -72,7 +71,6 @@ def _install_pytorch_contracts() -> None:
     patch_pytorch_quantile_empty_batch_contract()
     patch_pytorch_reduction_axis_contract()
 
-    patch_argsort_stability_contract()
     triangular._patch_pytorch_triangular_indices_numpy_contract()
     triangular._patch_rectangular_pytorch_triangular_vector_contract()
     _install_pytorch_helpers()
@@ -82,7 +80,7 @@ def _install_jax_contracts() -> None:
     _patch_jax_facade()
     patch_jax_randint_empty_size_contract()
     uniform._patch_jax_uniform_empty_bounds_contract()
-    capabilities._patch_jax_argsort_contracts()
+    patch_jax_argsort_contract()
     _install_jax_support()
     runtime.patch_jax_take_arraylike_contract()
     patch_jax_array_from_sparse_flat_index_contract()

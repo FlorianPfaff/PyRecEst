@@ -2,7 +2,6 @@ import warnings
 
 from pyrecest.backend import argmax, sqrt
 
-from ...sampling.hyperspherical_sampler import LeopardiSampler, get_grid_hypersphere
 from ..abstract_grid_distribution import AbstractGridDistribution
 from .abstract_spherical_distribution import AbstractSphericalDistribution
 from .custom_hyperspherical_distribution import CustomHypersphericalDistribution
@@ -162,6 +161,11 @@ class SphericalGridDistribution(
             - 'leopardi' : Leopardi equal point set on S²
             - 'sh_grid'      : spherical harmonics grid (lat/lon mesh).
         """
+        from ...sampling.hyperspherical_sampler import (
+            LeopardiSampler,
+            get_grid_hypersphere,
+        )
+
         if dim != 2:
             raise ValueError(
                 "Use HypersphericalGridDistribution for dimensions other than 2."

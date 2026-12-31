@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from numbers import Real
+from numbers import Integral
 
 import numpy as np
 from scipy.sparse import csr_matrix, issparse, spmatrix
@@ -129,6 +129,7 @@ def scaled_emissions(log_likelihood: np.ndarray) -> tuple[np.ndarray, np.ndarray
     ----------
     log_likelihood:
         Emission log likelihoods with shape ``(n_time, n_states)``.
+        NaN and positive infinity are rejected.
 
     Returns
     -------
@@ -137,6 +138,14 @@ def scaled_emissions(log_likelihood: np.ndarray) -> tuple[np.ndarray, np.ndarray
         emissions. ``-np.inf`` entries are returned as zero in ``scaled``.
     """
 
+    scaled, offsets, _ = _prepare_emissions(log_likelihood, None)
+    return scaled, offsets
+
+
+def _prepare_emissions(
+    log_likelihood: np.ndarray, valid_state_mask: np.ndarray | None
+) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
+    _reject_complex_values(log_likelihood, "log_likelihood must contain real values")
     values = np.asarray(log_likelihood, dtype=float)
     if values.ndim != 2:
         raise ValueError("log_likelihood must have shape (n_time, n_states)")
@@ -146,6 +155,13 @@ def scaled_emissions(log_likelihood: np.ndarray) -> tuple[np.ndarray, np.ndarray
         )
     if np.any(np.isnan(values) | np.isposinf(values)):
         raise ValueError("log_likelihood must contain finite values or -np.inf")
+
+    # Validate all inputs before masking, but only use valid states for scaling.
+    mask = _coerce_valid_state_mask(valid_state_mask, values.shape[1])
+    if mask is not None:
+        values = values.copy()
+        values[:, ~mask] = -np.inf
+
     finite = np.isfinite(values)
     if not np.all(np.any(finite, axis=1)):
         raise ValueError("every emission row must contain at least one finite value")
@@ -153,7 +169,7 @@ def scaled_emissions(log_likelihood: np.ndarray) -> tuple[np.ndarray, np.ndarray
     shifted = np.where(finite, values - offsets[:, None], -np.inf)
     scaled = np.exp(np.clip(shifted, -745.0, 0.0))
     scaled[~finite] = 0.0
-    return scaled, offsets
+    return scaled, offsets, mask
 
 
 def probabilities_to_log_probabilities(
@@ -164,6 +180,9 @@ def probabilities_to_log_probabilities(
 ) -> np.ndarray:
     """Convert probabilities to log probabilities using ``LOG_ZERO`` for zeros."""
 
+    _reject_complex_values(
+        probabilities, "probabilities must contain real probability values"
+    )
     probs = np.asarray(probabilities, dtype=float)
     if np.any(~np.isfinite(probs)) or np.any(probs < 0.0):
         raise ValueError("probabilities must be finite and non-negative")
@@ -237,30 +256,9 @@ def sparse_gaussian_transition_matrix(
         destination rows receive zero probability.
     """
 
-    try:
-        raw_states = np.asarray(state_vectors)
-    except (TypeError, ValueError) as exc:
-        raise ValueError("state_vectors must contain real numeric values") from exc
-    if raw_states.dtype.kind in {"b", "c", "S", "U", "M", "m"}:
-        raise ValueError("state_vectors must contain real numeric values")
-    if raw_states.dtype == object:
-        rejected_types = (
-            bool,
-            np.bool_,
-            str,
-            bytes,
-            bytearray,
-            np.str_,
-            np.bytes_,
-            complex,
-            np.complexfloating,
-        )
-        if any(isinstance(value, rejected_types) for value in raw_states.ravel()):
-            raise ValueError("state_vectors must contain real numeric values")
-    try:
-        states = raw_states.astype(float, copy=False)
-    except (TypeError, ValueError, OverflowError) as exc:
-        raise ValueError("state_vectors must contain real numeric values") from exc
+    states = _as_real_array(
+        state_vectors, "state_vectors must contain real numeric values"
+    )
     if states.ndim == 1:
         states = states[:, None]
     elif states.ndim != 2:
@@ -275,12 +273,10 @@ def sparse_gaussian_transition_matrix(
     if np.any(~np.isfinite(states)):
         raise ValueError("state_vectors must contain only finite values")
 
-    sigma = float(sigma)
-    if not np.isfinite(sigma) or sigma <= 0.0:
-        raise ValueError("sigma must be finite and positive")
-    max_step_sigma = float(max_step_sigma)
-    if max_step_sigma <= 0.0 or np.isnan(max_step_sigma):
-        raise ValueError("max_step_sigma must be positive or np.inf")
+    sigma = _positive_scalar(sigma, "sigma")
+    max_step_sigma = _positive_scalar(
+        max_step_sigma, "max_step_sigma", allow_infinite=True
+    )
 
     valid_mask = _coerce_valid_state_mask(valid_state_mask, n_states)
     allowed = (
@@ -288,25 +284,24 @@ def sparse_gaussian_transition_matrix(
         if valid_mask is None
         else np.flatnonzero(valid_mask)
     )
-    radius2 = np.inf if np.isinf(max_step_sigma) else (sigma * max_step_sigma) ** 2
 
     rows: list[int] = []
     cols: list[int] = []
     data: list[float] = []
     for src, center in enumerate(states):
-        delta = states - center[None, :]
-        dist2 = np.sum(delta * delta, axis=1)
-        keep = dist2 <= radius2
+        distances = _normalized_grid_distances(states, center, sigma)
+        keep = np.isfinite(distances) & (distances <= max_step_sigma)
         if valid_mask is not None:
             keep &= valid_mask
         if not np.any(keep):
-            keep[int(allowed[int(np.argmin(dist2[allowed]))])] = True
+            keep[allowed[np.argmin(distances[allowed])]] = True
         dst = np.flatnonzero(keep)
-        weights = np.exp(-0.5 * dist2[dst] / (sigma * sigma))
+        with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+            weights = np.exp(-0.5 * np.square(distances[dst]))
         weight_sum = float(weights.sum())
-        if weight_sum <= 0.0:
+        if weight_sum <= 0.0 or not np.isfinite(weight_sum):
             weights = np.zeros_like(weights)
-            weights[int(np.argmin(dist2[dst]))] = 1.0
+            weights[np.argmin(distances[dst])] = 1.0
         else:
             weights /= weight_sum
         rows.extend(int(index) for index in dst)
@@ -314,6 +309,26 @@ def sparse_gaussian_transition_matrix(
         data.extend(float(value) for value in weights)
 
     return csr_matrix((data, (rows, cols)), shape=(n_states, n_states))
+
+
+def _normalized_grid_distances(
+    states: np.ndarray, center: np.ndarray, sigma: float
+) -> np.ndarray:
+    """Return Euclidean distances divided by sigma without raw overflow."""
+    # Subtract nearby coordinates before division for accuracy. For opposite
+    # signs, scale the magnitudes first so their sum does not overflow.
+    same_sign = np.signbit(states) == np.signbit(center)
+    differences = np.empty_like(states, dtype=float)
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        np.subtract(states, center, out=differences, where=same_sign)
+        np.divide(differences, sigma, out=differences, where=same_sign)
+
+        opposite_sign = ~same_sign
+        scaled_center = np.empty_like(differences)
+        np.divide(states, sigma, out=differences, where=opposite_sign)
+        np.divide(center, sigma, out=scaled_center, where=opposite_sign)
+        np.subtract(differences, scaled_center, out=differences, where=opposite_sign)
+        return np.hypot.reduce(np.abs(differences), axis=1)
 
 
 def sticky_mode_transition_matrix(n_modes: int, stickiness: float) -> np.ndarray:
@@ -327,18 +342,23 @@ def sticky_mode_transition_matrix(n_modes: int, stickiness: float) -> np.ndarray
         raw_n_modes = np.asarray(n_modes)
     except (TypeError, ValueError) as exc:
         raise ValueError("n_modes must be a positive integer") from exc
-    if raw_n_modes.shape != () or raw_n_modes.dtype.kind not in {"i", "u"}:
+    if raw_n_modes.shape != () or raw_n_modes.dtype.kind not in {"i", "u", "O"}:
         raise ValueError("n_modes must be a positive integer")
-    n_modes = int(raw_n_modes.item())
+    count = raw_n_modes.item()
+    if isinstance(count, (bool, np.bool_)) or not isinstance(count, Integral):
+        raise ValueError("n_modes must be a positive integer")
+    n_modes = int(count)
     if n_modes < 1:
         raise ValueError("n_modes must be a positive integer")
-    if not np.isfinite(stickiness) or not 0.0 <= stickiness <= 1.0:
-        raise ValueError("stickiness must be finite and in [0, 1]")
+    message = "stickiness must be a finite real scalar in [0, 1]"
+    stickiness = _real_scalar(stickiness, message)
+    if not 0.0 <= stickiness <= 1.0:
+        raise ValueError(message)
     if n_modes == 1:
         return np.ones((1, 1), dtype=float)
-    off_diag = (1.0 - float(stickiness)) / (n_modes - 1)
+    off_diag = (1.0 - stickiness) / (n_modes - 1)
     matrix = np.full((n_modes, n_modes), off_diag, dtype=float)
-    np.fill_diagonal(matrix, float(stickiness))
+    np.fill_diagonal(matrix, stickiness)
     return matrix
 
 
@@ -506,25 +526,6 @@ def imm_forward_backward(
 mode_transition_matrix = sticky_mode_transition_matrix
 
 
-def _prepare_emissions(
-    log_likelihood: np.ndarray, valid_state_mask: np.ndarray | None
-) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
-    values = np.asarray(log_likelihood, dtype=float)
-    if values.ndim != 2:
-        raise ValueError("log_likelihood must have shape (n_time, n_states)")
-    if values.shape[0] == 0 or values.shape[1] == 0:
-        raise ValueError(
-            "log_likelihood must contain at least one time step and one state"
-        )
-
-    mask = _coerce_valid_state_mask(valid_state_mask, values.shape[1])
-    if mask is not None:
-        values = values.copy()
-        values[:, ~mask] = -np.inf
-    scaled, offsets = scaled_emissions(values)
-    return scaled, offsets, mask
-
-
 def _discrete_forward_backward_from_scaled(
     scaled: np.ndarray,
     offsets: np.ndarray,
@@ -644,38 +645,47 @@ def _coerce_valid_state_mask(
     return mask
 
 
-def _contains_only_real_probability_values(values: np.ndarray) -> bool:
-    if np.issubdtype(values.dtype, np.bool_):
-        return False
-    if np.issubdtype(values.dtype, np.complexfloating):
-        return False
-    if np.issubdtype(values.dtype, np.datetime64) or np.issubdtype(
-        values.dtype,
-        np.timedelta64,
+def _reject_complex_values(values, message: str) -> None:
+    """Reject complex values before a float conversion can discard their imaginary part."""
+    raw = values if issparse(values) else np.asarray(values)
+    if raw.dtype.kind == "c" or (
+        raw.dtype == object
+        and any(isinstance(v, (complex, np.complexfloating)) for v in raw.flat)
     ):
-        return False
-    if np.issubdtype(values.dtype, np.str_) or np.issubdtype(values.dtype, np.bytes_):
-        return False
-    if values.dtype != object:
-        return np.issubdtype(values.dtype, np.number)
-
-    return all(
-        isinstance(value, Real)
-        and not isinstance(value, (bool, np.bool_, str, bytes, np.str_, np.bytes_))
-        for value in values.ravel()
-    )
+        raise ValueError(message)
 
 
-def _as_real_probability_values(probabilities, n_entries: int, name: str) -> np.ndarray:
-    raw_values = np.asarray(probabilities)
-    if raw_values.shape != (n_entries,):
-        raise ValueError(f"{name} must have shape ({n_entries},)")
-    if not _contains_only_real_probability_values(raw_values):
-        raise ValueError(f"{name} must contain real probability values")
+def _as_real_array(values, message: str) -> np.ndarray:
+    """Validate numeric input without silently accepting text or booleans."""
     try:
-        return np.asarray(raw_values, dtype=float)
+        raw = np.asarray(values)
     except (TypeError, ValueError) as exc:
-        raise ValueError(f"{name} must contain real probability values") from exc
+        raise ValueError(message) from exc
+    if raw.dtype.kind in {"b", "c", "S", "U", "M", "m"}:
+        raise ValueError(message)
+    if raw.dtype == object:
+        invalid = (bool, np.bool_, str, bytes, bytearray, complex, np.complexfloating)
+        if any(isinstance(v, invalid) for v in raw.flat):
+            raise ValueError(message)
+    try:
+        return raw.astype(float, copy=False)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(message) from exc
+
+
+def _real_scalar(value, message: str) -> float:
+    scalar = _as_real_array(value, message)
+    if scalar.ndim != 0:
+        raise ValueError(message)
+    return scalar.item()
+
+
+def _positive_scalar(value, name: str, *, allow_infinite: bool = False) -> float:
+    message = f"{name} must be a positive real scalar"
+    scalar = _real_scalar(value, message)
+    if scalar <= 0.0 or np.isnan(scalar) or (not allow_infinite and np.isinf(scalar)):
+        raise ValueError(message)
+    return scalar
 
 
 def _normalize_probability_vector(
@@ -687,22 +697,32 @@ def _normalize_probability_vector(
 ) -> np.ndarray:
     if probabilities is None:
         return uniform_probabilities(n_entries, valid_state_mask)
-    values = _as_real_probability_values(probabilities, n_entries, name)
+    values = _as_real_array(
+        probabilities, f"{name} must contain real probability values"
+    )
+    if values.shape != (n_entries,):
+        raise ValueError(f"{name} must have shape ({n_entries},)")
     if np.any(~np.isfinite(values)) or np.any(values < 0.0):
         raise ValueError(f"{name} must be finite and non-negative")
     values = values.copy()
     mask = _coerce_valid_state_mask(valid_state_mask, n_entries)
     if mask is not None:
         values[~mask] = 0.0
-    total = float(values.sum())
-    if total <= 0.0:
+    # Scaling by the largest valid prior avoids overflow with large weights
+    # and preserves relative mass when all weights are subnormal.
+    scale = float(values.max())
+    if scale <= 0.0:
         raise ValueError(f"{name} must contain positive probability mass")
-    return values / total
+    values /= scale
+    return values / values.sum()
 
 
 def _validate_transition_matrix(
     transition: spmatrix | np.ndarray, n_states: int, name: str
 ) -> csr_matrix:
+    _reject_complex_values(
+        transition, f"{name} must contain real transition probabilities"
+    )
     if issparse(transition):
         matrix = transition.tocsr().astype(float)
     else:
@@ -725,6 +745,9 @@ def _validate_transition_matrix(
 def _validate_mode_transition_matrix(
     mode_transition: np.ndarray, n_modes: int
 ) -> np.ndarray:
+    _reject_complex_values(
+        mode_transition, "mode_transition must contain real transition probabilities"
+    )
     matrix = np.asarray(mode_transition, dtype=float)
     if matrix.shape != (n_modes, n_modes):
         raise ValueError(f"mode_transition must have shape ({n_modes}, {n_modes})")
