@@ -53,8 +53,8 @@ def require_optional_dependency(
             raise
         subject = f" for {feature}" if feature else ""
         raise OptionalDependencyError(
-            f"Optional dependency {package!r} is required{subject}. "
-            f"Install it with `python -m pip install 'pyrecest[{extra}]'`."
+            f"Optional package {package!r} is required{subject}. "
+            f"Install the 'pyrecest[{extra}]' extra."
         ) from exc
 
 

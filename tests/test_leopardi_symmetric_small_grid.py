@@ -5,6 +5,7 @@ from pyrecest.sampling.leopardi_sampler import (
     get_equal_area_caps,
     get_partition_points_cartesian,
 )
+from tests.support.backend_runner import run_backend_code
 
 pytestmark = pytest.mark.skipif(
     getattr(backend, "__backend_name__", "numpy") == "jax",
@@ -17,6 +18,19 @@ def _as_numpy(value):
     if callable(to_numpy):
         value = to_numpy(value)
     return np.asarray(value)
+
+
+def test_leopardi_sampler_imports_before_distributions():
+    result = run_backend_code(
+        "numpy",
+        """
+from pyrecest.sampling.leopardi_sampler import get_partition_points_cartesian
+
+assert get_partition_points_cartesian(2, 4).shape == (4, 3)
+""",
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_symmetric_four_point_partition_uses_two_collars():

@@ -238,7 +238,8 @@ def get_cap_colatitudes(dim, N, c_polar, n_regions):
     ideal_region_area = get_region_area(dim, N)
     subtotal_n_regions = n_regions[0]
     for collar_n in range(1, n_collars + 1):
-        subtotal_n_regions += n_regions[collar_n]
+        # PyTorch's scalar indexing returns a view into n_regions.
+        subtotal_n_regions = subtotal_n_regions + n_regions[collar_n]
         area = subtotal_n_regions * ideal_region_area
         c_caps[collar_n] = get_cap_colatitude(dim, area)
     c_caps[-1] = pi

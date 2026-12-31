@@ -154,87 +154,6 @@ def _patch_pytorch_asarray_numpy_contract() -> None:
         backend.asarray = asarray
 
 
-def _patch_pytorch_dot_numpy_contract() -> None:
-    """Make PyTorch dot follow the backend batched inner-product contract."""
-    try:
-        import pyrecest.backend as backend  # pylint: disable=import-outside-toplevel
-    except ModuleNotFoundError:  # pragma: no cover - import fails before this module
-        return
-    active_pytorch_backend = getattr(backend, "__backend_name__", None) == "pytorch"
-
-    try:
-        import pyrecest._backend.pytorch as raw_pytorch  # pylint: disable=import-outside-toplevel
-        import torch  # pylint: disable=import-outside-toplevel
-    except (
-        ModuleNotFoundError
-    ):  # pragma: no cover - PyTorch backend import failed earlier
-        return
-    original_dot = raw_pytorch.dot
-    if getattr(original_dot, "_pyrecest_numpy_contract", False):
-        return
-
-    def dot(a, b):
-        a = raw_pytorch.array(a)
-        b = raw_pytorch.array(b)
-        dtype = torch.promote_types(a.dtype, b.dtype)
-        a = a.to(dtype=dtype)
-        b = b.to(dtype=dtype)
-
-        if a.ndim == 0 or b.ndim == 0:
-            return torch.multiply(a, b)
-        if a.ndim == 1 and b.ndim == 1:
-            return torch.dot(a, b)
-        if b.ndim == 1:
-            return torch.einsum("...i,i->...", a, b)
-        if a.ndim == 1:
-            return torch.einsum("i,...i->...", a, b)
-        return torch.einsum("...i,...i->...", a, b)
-
-    dot.__name__ = getattr(original_dot, "__name__", "dot")
-    dot.__doc__ = getattr(original_dot, "__doc__", None)
-    dot._pyrecest_numpy_contract = True
-    raw_pytorch.dot = dot
-    if active_pytorch_backend:
-        backend.dot = dot
-
-
-def _patch_pytorch_outer_numpy_contract() -> None:
-    """Make PyTorch outer pair leading dimensions like the backend contract."""
-    try:
-        import pyrecest.backend as backend  # pylint: disable=import-outside-toplevel
-    except ModuleNotFoundError:  # pragma: no cover - import fails before this module
-        return
-    active_pytorch_backend = getattr(backend, "__backend_name__", None) == "pytorch"
-
-    try:
-        import pyrecest._backend.pytorch as raw_pytorch  # pylint: disable=import-outside-toplevel
-        import torch  # pylint: disable=import-outside-toplevel
-    except (
-        ModuleNotFoundError
-    ):  # pragma: no cover - PyTorch backend import failed earlier
-        return
-    original_outer = raw_pytorch.outer
-    if getattr(original_outer, "_pyrecest_numpy_contract", False):
-        return
-
-    def outer(a, b):
-        a = raw_pytorch.array(a)
-        b = raw_pytorch.array(b)
-        dtype = torch.promote_types(a.dtype, b.dtype)
-        a = a.to(dtype=dtype)
-        b = b.to(dtype=dtype)
-        if a.ndim == 0 or b.ndim == 0:
-            return torch.multiply(a, b)
-        return a[..., :, None] * b[..., None, :]
-
-    outer.__name__ = getattr(original_outer, "__name__", "outer")
-    outer.__doc__ = getattr(original_outer, "__doc__", None)
-    outer._pyrecest_numpy_contract = True
-    raw_pytorch.outer = outer
-    if active_pytorch_backend:
-        backend.outer = outer
-
-
 def _patch_pytorch_kron_numpy_contract() -> None:
     """Make PyTorch kron accept NumPy-style array-like inputs."""
     try:
@@ -676,8 +595,6 @@ def _install_pytorch_support() -> None:
     _patch_raw_pytorch_assignment_scalar_tensor_indices()
     _patch_pytorch_dtype_promotion_contract()
     _patch_pytorch_asarray_numpy_contract()
-    _patch_pytorch_dot_numpy_contract()
-    _patch_pytorch_outer_numpy_contract()
     _patch_pytorch_kron_numpy_contract()
     _patch_pytorch_copy_numpy_contract()
     _patch_pytorch_broadcast_arrays_numpy_contract()

@@ -4,6 +4,15 @@ import numpy as np
 from pyrecest.filters.discrete_state import sparse_gaussian_transition_matrix
 
 
+def test_identical_coordinates_are_subtracted_before_scaling():
+    with np.errstate(under="raise"):
+        transition = sparse_gaussian_transition_matrix(
+            np.ones(2), sigma=np.finfo(float).max
+        ).toarray()
+
+    np.testing.assert_array_equal(transition, np.full((2, 2), 0.5))
+
+
 def test_extreme_finite_grid_coordinates_preserve_gaussian_transition_ratios():
     largest = np.finfo(float).max
     grid = np.array([-largest, largest])

@@ -6,6 +6,7 @@ who says he was in inspired by https://github.com/wesselb/lab/blob/master/lab/ja
 """
 
 import sys
+import warnings as _warnings
 from operator import index as _operator_index
 
 import jax
@@ -510,23 +511,74 @@ def _validate_multivariate_normal_mean(mean):
     return mean
 
 
-def _validate_multivariate_normal_cov(cov, mean_dim):
+def _validate_multivariate_normal_check_valid(check_valid):
+    if not isinstance(check_valid, str) or check_valid not in {
+        "warn",
+        "raise",
+        "ignore",
+    }:
+        raise ValueError("check_valid must be one of 'warn', 'raise', or 'ignore'")
+    return check_valid
+
+
+def _validate_multivariate_normal_tol(tol):
+    message = "tol must be a finite non-negative scalar"
+    if isinstance(tol, (str, bytes, bytearray)):
+        raise ValueError(message)
+
+    try:
+        tol_array = _np.asarray(tol)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(message) from exc
+    if tol_array.shape != () or _np.issubdtype(tol_array.dtype, _np.bool_):
+        raise ValueError(message)
+    scalar = tol_array.item()
+    if isinstance(scalar, (bool, _np.bool_, str, bytes, bytearray)):
+        raise ValueError(message)
+    try:
+        tol_value = float(scalar)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(message) from exc
+    if not _np.isfinite(tol_value) or tol_value < 0.0:
+        raise ValueError(message)
+    return tol_value
+
+
+def _validate_multivariate_normal_cov(cov, mean_dim, *, check_valid, tol):
+    """Validate a covariance and identify numerically rank-deficient inputs."""
+
     cov = _validate_normal_parameter(cov, "cov")
     if cov.ndim != 2:
         raise ValueError("cov must be a 2-dimensional square matrix")
     if cov.shape != (mean_dim, mean_dim):
         raise ValueError("cov must have shape (mean.size, mean.size)")
-    cov_np = _np.asarray(cov)
-    if not _np.allclose(cov_np, cov_np.T):
+    if not bool(_jnp.allclose(cov, cov.T)):
         raise ValueError("cov must be symmetric")
-    cov_float = cov_np.astype(_np.result_type(cov_np.dtype, _np.float32), copy=False)
-    eigenvalue_tolerance = 1e-8
-    if _np.any(_np.linalg.eigvalsh(cov_float) < -eigenvalue_tolerance):
-        raise ValueError("cov must be positive semidefinite")
-    return cov
+
+    cov_float = cov.astype(_jnp.result_type(cov, _jnp.float32))
+    eigenvalues = _jnp.linalg.eigvalsh(cov_float)
+    if bool(_jnp.any(eigenvalues < -tol)):
+        message = "cov must be positive semidefinite"
+        if check_valid == "raise":
+            raise ValueError(message)
+        if check_valid == "warn":
+            _warnings.warn(message, RuntimeWarning, stacklevel=3)
+
+    scale = _jnp.max(_jnp.abs(eigenvalues))
+    rank_tolerance = _jnp.finfo(cov_float.dtype).eps * max(mean_dim, 1) * scale
+    requires_svd = bool(_jnp.any(eigenvalues <= rank_tolerance))
+    return cov, requires_svd
 
 
-def _multivariate_normal(state, mean, cov, size=None, *args, **kwargs):
+def multivariate_normal(mean, cov, size=None, *args, **kwargs):
+    """Draw samples with NumPy-compatible validation keyword handling."""
+
+    check_valid = _validate_multivariate_normal_check_valid(
+        kwargs.pop("check_valid", "warn")
+    )
+    tol = _validate_multivariate_normal_tol(kwargs.pop("tol", 1e-8))
+
+    state, has_state, kwargs = _get_state(**kwargs)
     state, key = jax.random.split(state)
     if "shape" in kwargs:
         if size is not None:
@@ -534,18 +586,19 @@ def _multivariate_normal(state, mean, cov, size=None, *args, **kwargs):
         size = kwargs.pop("shape")
     shape = _shape_from_size(size)
     mean = _validate_multivariate_normal_mean(mean)
-    cov = _validate_multivariate_normal_cov(cov, mean.shape[0])
+    cov, requires_svd = _validate_multivariate_normal_cov(
+        cov,
+        mean.shape[0],
+        check_valid=check_valid,
+        tol=tol,
+    )
     dtype = _jnp.result_type(mean, cov, _jnp.float32)
     mean = mean.astype(dtype)
     cov = cov.astype(dtype)
-    return state, jax.random.multivariate_normal(key, mean, cov, shape, *args, **kwargs)
-
-
-def multivariate_normal(mean, cov, size=None, *args, **kwargs):
-    """Draw samples with NumPy-compatible ``multivariate_normal`` arguments."""
-    state, has_state, kwargs = _get_state(**kwargs)
-    state, res = _multivariate_normal(state, mean, cov, size, *args, **kwargs)
-    return set_state_return(has_state, state, res)
+    if requires_svd and len(args) < 2 and "method" not in kwargs:
+        kwargs["method"] = "svd"
+    result = jax.random.multivariate_normal(key, mean, cov, shape, *args, **kwargs)
+    return set_state_return(has_state, state, result)
 
 
 def _validate_multinomial_pvals(pvals):

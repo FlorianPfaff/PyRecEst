@@ -16,7 +16,6 @@ from pyrecest.backend import (
     vstack,
 )
 
-from ...sampling.hyperspherical_sampler import get_grid_hyperhemisphere
 from .abstract_hyperhemispherical_distribution import (
     AbstractHyperhemisphericalDistribution,
 )
@@ -142,6 +141,8 @@ class HyperhemisphericalGridDistribution(
         grid_type="leopardi_symm",
         enforce_pdf_nonnegative=True,
     ):
+        from ...sampling.hyperspherical_sampler import get_grid_hyperhemisphere
+
         if grid_type not in ("leopardi_symm", "healpix"):
             raise ValueError(
                 "For hyperhemispheres, use one of the symmetric grid types 'leopardi_symm' or 'healpix'."
