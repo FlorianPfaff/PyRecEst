@@ -303,6 +303,11 @@ jobs:
   publish:
     needs: resolve
     if: ${{ needs.resolve.outputs.publish_allowed == 'true' }}
+    concurrency:
+      group: publish-${{ needs.resolve.outputs.target_index }}-${{ needs.resolve.outputs.version }}
+      cancel-in-progress: false
+    outputs:
+      uploaded: ${{ steps.pending.outputs.upload }}
     runs-on: ubuntu-latest
     environment:
       name: ${{ needs.resolve.outputs.environment_name }}
@@ -460,12 +465,68 @@ jobs:
         shell: bash
         run: python -m twine check dist/*.whl dist/*.tar.gz
 
+      - name: Resume a partial upload without replacing published files
+        id: pending
+        shell: bash
+        env:
+          INDEX: ${{ needs.resolve.outputs.target_index }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+          PACKAGE_NAME: ${{ needs.resolve.outputs.package_name }}
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          host = {"pypi": "pypi.org", "testpypi": "test.pypi.org"}[os.environ["INDEX"]]
+          project = urllib.parse.quote(os.environ["PACKAGE_NAME"], safe="")
+          version = urllib.parse.quote(os.environ["VERSION"], safe="")
+          try:
+              with urllib.request.urlopen(f"https://{host}/pypi/{project}/{version}/json", timeout=30) as resp:
+                  files = json.load(resp)["urls"]
+          except urllib.error.HTTPError as error:
+              if error.code != 404:
+                  raise
+              files = []
+
+          existing = {file["filename"]: file for file in files}
+          dist = pathlib.Path("dist")
+          for path in dist.iterdir():
+              if path.name not in existing:
+                  continue
+              published = existing[path.name]
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              if published["yanked"] or published["digests"]["sha256"] != digest:
+                  raise SystemExit(f"Refusing to resume with a yanked or different file: {path.name}")
+              print(f"Already published and verified: {path.name}")
+              path.rename(pathlib.Path("release-metadata") / path.name)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"upload={str(any(dist.iterdir())).lower()}", file=output)
+          PY
+
       - name: Publish to PyPI
-        if: ${{ needs.resolve.outputs.target_index == 'pypi' }}
+        if: ${{ steps.pending.outputs.upload == 'true' && needs.resolve.outputs.target_index == 'pypi' }}
         uses: pypa/gh-action-pypi-publish@release/v1
 
       - name: Publish to TestPyPI
-        if: ${{ needs.resolve.outputs.target_index == 'testpypi' }}
+        if: ${{ steps.pending.outputs.upload == 'true' && needs.resolve.outputs.target_index == 'testpypi' }}
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           repository-url: https://test.pypi.org/legacy/
+
+  smoke:
+    needs: [resolve, publish]
+    if: >-
+      ${{
+        needs.publish.result == 'success' &&
+        needs.publish.outputs.uploaded == 'true' &&
+        needs.resolve.outputs.target_index == 'pypi'
+      }}
+    uses: ./.github/workflows/post-release-smoke.yml
+    with:
+      version: ${{ needs.resolve.outputs.version }}

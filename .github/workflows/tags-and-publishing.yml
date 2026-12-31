@@ -24,14 +24,14 @@ on: # yamllint disable-line rule:truthy
           - copilot
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   check_if_tag_exists:
     runs-on: ubuntu-latest
     outputs:
       tag_version: ${{ steps.extract_version_and_check_tag.outputs.tag_version }}
-      tag_exists: ${{ steps.extract_version_and_check_tag.outputs.tag_exists }}
+      build: ${{ steps.extract_version_and_check_tag.outputs.build }}
       dry_run: ${{ steps.set_mode.outputs.dry_run }}
       release_notes_mode: ${{ steps.set_mode.outputs.release_notes_mode }}
     steps:
@@ -67,55 +67,29 @@ jobs:
         shell: bash
         run: |
           VERSION=$(python -c "import pathlib, tomllib; data = tomllib.loads(pathlib.Path('pyproject.toml').read_text(encoding='utf-8')); print(data['tool']['poetry']['version'])")
-          EXISTS=$(git ls-remote --tags origin "refs/tags/${VERSION}" | wc -l | tr -d ' ')
           echo "tag_version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "tag_exists=${EXISTS}" >> "$GITHUB_OUTPUT"
-
-      - name: Fail manual non-dry-run if tag already exists
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == false && steps.extract_version_and_check_tag.outputs.tag_exists == '1' }}
-        shell: bash
-        run: |
-          echo "Tag ${{ steps.extract_version_and_check_tag.outputs.tag_version }} already exists."
-          echo "Run this workflow with dry_run=true to test the pipeline without publishing."
-          exit 1
-
-  set_version_tag:
-    needs: check_if_tag_exists
-    runs-on: ubuntu-latest
-    if: ${{ needs.check_if_tag_exists.outputs.dry_run != 'true' && needs.check_if_tag_exists.outputs.tag_exists != '1' }}
-    outputs:
-      tag_set: ${{ steps.create_tag.outputs.tag_set }}
-    steps:
-      - name: Check out code
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          ref: ${{ github.sha }}
-
-      - name: Create new tag
-        id: create_tag
-        shell: bash
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag "${{ needs.check_if_tag_exists.outputs.tag_version }}"
-          git push origin "${{ needs.check_if_tag_exists.outputs.tag_version }}"
-          echo "tag_set=true" >> "$GITHUB_OUTPUT"
+          build=true
+          if [[ "${{ steps.set_mode.outputs.dry_run }}" != true ]] && git show-ref --verify --quiet "refs/tags/$VERSION"; then
+            # Only the original commit can resume an interrupted release.
+            tagged=$(git rev-parse "refs/tags/$VERSION^{commit}")
+            if [[ "$tagged" == "$GITHUB_SHA" && ( "$GITHUB_RUN_ATTEMPT" -gt 1 || "$GITHUB_EVENT_NAME" == workflow_dispatch ) ]]; then
+              echo "Checking for an interrupted release of $VERSION."
+            elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+              echo "::error::Tag $VERSION points to $tagged. Retry the original run instead."
+              exit 1
+            else
+              build=false
+            fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
 
   build_and_publish:
-    needs:
-      - check_if_tag_exists
-      - set_version_tag
+    needs: check_if_tag_exists
+    if: ${{ needs.check_if_tag_exists.outputs.build == 'true' }}
     runs-on: ubuntu-latest
-    if: >-
-      ${{
-        always() &&
-        needs.check_if_tag_exists.result == 'success' &&
-        (
-          needs.check_if_tag_exists.outputs.dry_run == 'true' ||
-          needs.set_version_tag.result == 'success'
-        )
-      }}
+    concurrency:
+      group: release-${{ needs.check_if_tag_exists.outputs.tag_version }}
+      cancel-in-progress: false
     permissions:
       contents: write
       pull-requests: read
@@ -136,28 +110,14 @@ jobs:
           python-version: "3.13"
 
       - name: Install dependencies
-        run: python -m pip install --upgrade poetry
-
-      - name: Extract repository name
-        shell: bash
-        run: echo "REPO_NAME=$(echo "${GITHUB_REPOSITORY#*/}" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
+        run: python -m pip install --upgrade poetry twine
 
       - name: Find previous tag
         id: prev_tag
         shell: bash
         run: |
-          PREV_TAG="$(git tag --sort=-version:refname | grep -vx "${VERSION}" | sed -n '1p' || true)"
+          PREV_TAG="$(git tag --sort=-version:refname | grep -Fvx "${VERSION}" | sed -n '1p' || true)"
           echo "tag=${PREV_TAG}" >> "$GITHUB_OUTPUT"
-
-      - name: Determine head ref for notes generation
-        id: head_ref
-        shell: bash
-        run: |
-          if [ "${DRY_RUN}" = "true" ]; then
-            echo "ref=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
-          else
-            echo "ref=${VERSION}" >> "$GITHUB_OUTPUT"
-          fi
 
       - name: Generate Copilot release notes
         if: ${{ env.RELEASE_NOTES_MODE == 'copilot' && steps.prev_tag.outputs.tag != '' }}
@@ -165,7 +125,7 @@ jobs:
         uses: FlorianPfaff/copilot-release-notes@main
         with:
           base-ref: ${{ steps.prev_tag.outputs.tag }}
-          head-ref: ${{ steps.head_ref.outputs.ref }}
+          head-ref: ${{ github.sha }}
           instructions: .github/release-notes-instructions.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -178,10 +138,9 @@ jobs:
       - name: Write Copilot notes to file
         if: ${{ env.RELEASE_NOTES_MODE == 'copilot' && steps.prev_tag.outputs.tag != '' }}
         shell: bash
-        run: |
-          cat > RELEASE_NOTES.md <<'EOF'
-          ${{ steps.ai_notes.outputs.release-notes }}
-          EOF
+        env:
+          NOTES: ${{ steps.ai_notes.outputs.release-notes }}
+        run: printf '%s\n' "$NOTES" > RELEASE_NOTES.md
 
       - name: Generate GitHub release notes
         if: ${{ env.RELEASE_NOTES_MODE == 'github' && steps.prev_tag.outputs.tag != '' }}
@@ -190,7 +149,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OWNER: ${{ github.repository_owner }}
           REPO: ${{ github.event.repository.name }}
-          TARGET_COMMITISH: ${{ steps.head_ref.outputs.ref }}
+          TARGET_COMMITISH: ${{ github.sha }}
           PREV_TAG: ${{ steps.prev_tag.outputs.tag }}
         run: |
           python - <<'PY'
@@ -238,27 +197,9 @@ jobs:
         run: echo "Initial release." > RELEASE_NOTES.md
 
       - name: Build package
-        run: python -m poetry build
-
-      - name: Generate distribution hashes
-        shell: bash
         run: |
-          python - <<'PY'
-          import hashlib
-          import pathlib
-
-          dist_dir = pathlib.Path("dist")
-          lines = []
-          for path in sorted(dist_dir.iterdir()):
-              if path.suffix == ".whl" or path.name.endswith(".tar.gz"):
-                  digest = hashlib.sha256(path.read_bytes()).hexdigest()
-                  lines.append(f"{digest}  {path.name}")
-
-          if not lines:
-              raise SystemExit("No wheel or source distribution files found in dist/.")
-
-          (dist_dir / "SHA256SUMS.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
-          PY
+          python -m poetry build
+          python -m twine check dist/*.whl dist/*.tar.gz
 
       - name: Upload release notes artifact for dry runs
         if: ${{ env.DRY_RUN == 'true' }}
@@ -267,35 +208,8 @@ jobs:
           name: release-notes-${{ env.VERSION }}
           path: RELEASE_NOTES.md
 
-      - name: Show publish settings
+      - name: Create or resume the GitHub release
         if: ${{ env.DRY_RUN != 'true' }}
-        shell: bash
-        run: |
-          echo "DRY_RUN=${DRY_RUN}"
-          echo "VERSION=${VERSION}"
-          echo "GITHUB_SHA=${GITHUB_SHA}"
-          echo "RELEASE_NOTES_MODE=${RELEASE_NOTES_MODE}"
-          echo "PREV_TAG=${{ steps.prev_tag.outputs.tag }}"
-
-      - name: Create GitHub Release and Upload Artifacts
-        if: ${{ env.DRY_RUN != 'true' }}
-        id: create_release
-        uses: ncipollo/release-action@v1
-        with:
-          tag: ${{ env.VERSION }}
-          commit: ${{ github.sha }}
-          name: Release ${{ env.VERSION }}
-          bodyFile: RELEASE_NOTES.md
-          artifacts: ./dist/${{ env.REPO_NAME }}-${{ env.VERSION }}-py3-none-any.whl,./dist/${{ env.REPO_NAME }}-${{ env.VERSION }}.tar.gz,./dist/SHA256SUMS.txt
-          token: ${{ secrets.GITHUB_TOKEN }}
-          allowUpdates: true
-
-      - name: Verify release was created
-        if: ${{ env.DRY_RUN != 'true' }}
-        shell: bash
-        run: |
-          if [ -z "${{ steps.create_release.outputs.html_url }}" ]; then
-            echo "Release step finished but did not return a release URL."
-            exit 1
-          fi
-          echo "Release created: ${{ steps.create_release.outputs.html_url }}"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/create_github_release.py
