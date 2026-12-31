@@ -3,7 +3,7 @@ name = "pyrecest"
 description = "Framework for recursive Bayesian estimation in Python."
 readme = "README.md"
 authors = ["Florian Pfaff <pfaff@ias.uni-stuttgart.de>"]
-version = "2.5.2"
+version = "2.5.3"
 include = ["src/pyrecest/py.typed"]
 license = "MIT"
 keywords = [
@@ -97,6 +97,7 @@ profile = "black"
 
 [tool.pytest.ini_options]
 filterwarnings = [
+    "error:__array_wrap__ must accept context and return_scalar:DeprecationWarning",
     "ignore::DeprecationWarning:mpmath.*",
     "ignore::scipy.optimize.OptimizeWarning",
     "ignore:'return' in a 'finally' block:SyntaxWarning:autograd\\.wrap_util",

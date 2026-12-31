@@ -96,10 +96,14 @@ class TestHypertoroidalDiracDistribution(TestAbstractDiracDistribution):
         m = self.twd.trigonometric_moment(1)
         m1 = self.twd.marginalize_to_1D(0).trigonometric_moment(1)
         m2 = self.twd.marginalize_to_1D(1).trigonometric_moment(1)
-        npt.assert_almost_equal(m[0], m1, decimal=10)
-        npt.assert_almost_equal(m[1], m2, decimal=10)
-        npt.assert_almost_equal(m[0], sum(self.w * exp(1j * self.d[:, 0])), decimal=10)
-        npt.assert_almost_equal(m[1], sum(self.w * exp(1j * self.d[:, 1])), decimal=10)
+        npt.assert_array_almost_equal(m[0], m1, decimal=10)
+        npt.assert_array_almost_equal(m[1], m2, decimal=10)
+        npt.assert_array_almost_equal(
+            m[0], sum(self.w * exp(1j * self.d[:, 0])), decimal=10
+        )
+        npt.assert_array_almost_equal(
+            m[1], sum(self.w * exp(1j * self.d[:, 1])), decimal=10
+        )
 
     def test_mean_direction_rejects_zero_resultant_moment(self):
         circular = CircularDiracDistribution(array([0.0, pi]), array([0.5, 0.5]))

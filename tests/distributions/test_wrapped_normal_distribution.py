@@ -39,7 +39,7 @@ class WrappedNormalDistributionTest(unittest.TestCase):
         test_points = [self.mu, self.mu - 1, self.mu + 2]
         for point in test_points:
             with self.subTest(x=point):
-                npt.assert_almost_equal(
+                npt.assert_array_almost_equal(
                     self.wn.pdf(point), approx_with_wrapping(point), decimal=7
                 )
 

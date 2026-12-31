@@ -125,7 +125,7 @@ class TestComplexBinghamDistribution(unittest.TestCase):
         p0 = self.cB2.pdf(z)
         for alpha in [0.3, 1.0, float(pi)]:
             p1 = self.cB2.pdf(exp(1j * alpha) * z)
-            npt.assert_almost_equal(p1, p0, decimal=10)
+            npt.assert_array_almost_equal(p1, p0, decimal=10)
 
     @unittest.skipIf(
         pyrecest.backend.__backend_name__ == "jax",  # pylint: disable=no-member
@@ -187,7 +187,7 @@ class TestComplexBinghamDistribution(unittest.TestCase):
         B = diag(array([-a, 0.0], dtype=complex))
         log_C_expected = float(log(2 * pi**2 / a * (1 - exp(-a))))
         log_norm_got = ComplexBinghamDistribution.log_norm(B)
-        npt.assert_almost_equal(-log_norm_got, log_C_expected, decimal=6)
+        npt.assert_array_almost_equal(-log_norm_got, log_C_expected, decimal=6)
 
     @unittest.skipIf(
         pyrecest.backend.__backend_name__ == "jax",  # pylint: disable=no-member
@@ -246,7 +246,7 @@ class TestComplexBinghamDistribution(unittest.TestCase):
     def test_cauchy_schwarz_zero_for_identical(self):
         """D_CS(p, p) should be 0."""
         d = ComplexBinghamDistribution.cauchy_schwarz_divergence(self.cB2, self.cB2)
-        npt.assert_almost_equal(d, 0.0, decimal=6)
+        npt.assert_array_almost_equal(d, 0.0, decimal=6)
 
     @unittest.skipIf(
         pyrecest.backend.__backend_name__ == "jax",  # pylint: disable=no-member
@@ -258,7 +258,7 @@ class TestComplexBinghamDistribution(unittest.TestCase):
         B3b = diag(array([-3.0, -2.0, 0.0], dtype=complex))
         d_ab = ComplexBinghamDistribution.cauchy_schwarz_divergence(B3a, B3b)
         d_ba = ComplexBinghamDistribution.cauchy_schwarz_divergence(B3b, B3a)
-        npt.assert_almost_equal(d_ab, d_ba, decimal=6)
+        npt.assert_array_almost_equal(d_ab, d_ba, decimal=6)
 
     @unittest.skipIf(
         pyrecest.backend.__backend_name__ == "jax",  # pylint: disable=no-member

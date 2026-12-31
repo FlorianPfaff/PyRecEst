@@ -43,6 +43,7 @@ from pyrecest.backend import (
 from pyrecest.backend import min as backend_min  # pylint: disable=no-name-in-module
 from pyrecest.backend import (
     ones,
+    to_numpy,
     where,
 )
 from scipy.optimize import linprog
@@ -725,9 +726,9 @@ def _solve_max_weight_matching_via_linprog(
     ).tocsr()
 
     solution = linprog(
-        c=-edge_gains,
+        c=-to_numpy(edge_gains),
         A_ub=constraint_matrix,
-        b_ub=ones((2 * num_nodes,), dtype=float64),
+        b_ub=np.ones(2 * num_nodes),
         bounds=(0.0, 1.0),
         method="highs",
     )

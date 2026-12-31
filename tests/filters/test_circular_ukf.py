@@ -24,8 +24,8 @@ class CircularUKFTest(unittest.TestCase):
         self.filter.filter_state = self.g
         g1 = self.filter.filter_state
         self.assertIsInstance(g1, GaussianDistribution)
-        npt.assert_equal(self.g.mu, g1.mu)
-        npt.assert_equal(self.g.C, g1.C)
+        npt.assert_array_equal(self.g.mu, g1.mu)
+        npt.assert_array_equal(self.g.C, g1.C)
 
     def test_filter_state_validation_errors_are_explicit(self):
         with self.assertRaisesRegex(ValueError, "GaussianDistribution"):
@@ -52,8 +52,8 @@ class CircularUKFTest(unittest.TestCase):
         self.filter.predict_identity(self.g)
         g_identity = self.filter.filter_state
         self.assertIsInstance(g_identity, GaussianDistribution)
-        npt.assert_almost_equal(g_identity.mu, self.g.mu + self.g.mu)
-        npt.assert_almost_equal(g_identity.C, self.g.C + self.g.C)
+        npt.assert_array_almost_equal(g_identity.mu, self.g.mu + self.g.mu, decimal=7)
+        npt.assert_array_almost_equal(g_identity.C, self.g.C + self.g.C, decimal=7)
 
     def test_predict_identity_rejects_invalid_noise(self):
         self.filter.filter_state = self.g
@@ -122,8 +122,8 @@ class CircularUKFTest(unittest.TestCase):
         )
         g_identity = self.filter.filter_state
         self.assertIsInstance(g_identity, GaussianDistribution)
-        npt.assert_almost_equal(g_identity.mu, self.g.mu)
-        npt.assert_almost_equal(g_identity.C, self.g.C / 2.0)
+        npt.assert_array_almost_equal(g_identity.mu, self.g.mu, decimal=7)
+        npt.assert_array_almost_equal(g_identity.C, self.g.C / 2.0, decimal=7)
 
     def test_update_identity_rejects_invalid_inputs(self):
         self.filter.filter_state = self.g
@@ -152,8 +152,8 @@ class CircularUKFTest(unittest.TestCase):
         )
         g_identity2 = self.filter.filter_state
         self.assertIsInstance(g_identity2, GaussianDistribution)
-        npt.assert_almost_equal(g_identity2.mu, self.g.mu)
-        npt.assert_almost_equal(g_identity2.C, self.g.C / 2.0)
+        npt.assert_array_almost_equal(g_identity2.mu, self.g.mu, decimal=7)
+        npt.assert_array_almost_equal(g_identity2.C, self.g.C / 2.0, decimal=7)
 
     def test_update_identity_different_measurement(self):
         self.filter.filter_state = self.g
@@ -303,7 +303,7 @@ class CircularUKFTest(unittest.TestCase):
     def test_get_point_estimate(self):
         self.filter.filter_state = self.g
         estimate = self.filter.get_point_estimate()
-        npt.assert_equal(estimate, self.g.mu)
+        npt.assert_array_equal(estimate, self.g.mu)
 
 
 if __name__ == "__main__":

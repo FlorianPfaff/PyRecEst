@@ -7,13 +7,15 @@ For obtaning Cartesian coordinates, see LeopardiSampler in hyperspherical_sample
 """
 
 import copy
+import math
 
 # pylint: disable=redefined-builtin,no-name-in-module,no-member
 from pyrecest.backend import (
-    abs,
+    __backend_name__,
     arange,
     array,
     int32,
+    is_array,
     linspace,
     max,
     ones,
@@ -21,6 +23,7 @@ from pyrecest.backend import (
     reshape,
     round,
     sin,
+    to_numpy,
     vstack,
     zeros,
     zeros_like,
@@ -31,6 +34,16 @@ from scipy.special import betainc  # pylint: disable=E0611
 from ..distributions import (
     AbstractHypersphereSubsetDistribution,
 )
+
+
+def _cap_fraction(dim, x):
+    """Fraction of the sphere in a cap, with x = sin(colatitude / 2)**2."""
+    if dim == 2:
+        return x
+    a = dim / 2
+    if __backend_name__ == "pytorch" and is_array(x):
+        return x.new_tensor(betainc(a, a, to_numpy(x)))
+    return betainc(a, a, x)
 
 
 def get_cap_area(dim, colatitude):
@@ -46,17 +59,10 @@ def get_cap_area(dim, colatitude):
     """
     if dim == 1:
         return 2 * colatitude
-    if dim == 2:
-        return 4 * pi * sin(colatitude / 2) ** 2
-
     area_sphere = (
         AbstractHypersphereSubsetDistribution.compute_unit_hypersphere_surface(dim)
     )
-    x = sin(colatitude / 2) ** 2
-    a = dim / 2
-    b = dim / 2
-    area = area_sphere * betainc(a, b, x)
-    return area
+    return area_sphere * _cap_fraction(dim, sin(colatitude / 2) ** 2)
 
 
 def get_cap_colatitude(dim, area):
@@ -70,36 +76,30 @@ def get_cap_colatitude(dim, area):
     Returns:
     - colatitude: Colatitude angle in radians, in [0, pi].
     """
-    colatitude = zeros_like(area)
-
-    area_sphere = (
+    # Keep SciPy's bisection on host scalars. Converting the target once avoids
+    # constructing and unwrapping a backend tensor on every evaluation.
+    area = float(area)
+    area_sphere = float(
         AbstractHypersphereSubsetDistribution.compute_unit_hypersphere_surface(dim)
     )
-
-    def f(s, dim, area):
-        result = get_cap_area(dim, s) - area
-        if result < 0 and abs(result) < 1e-12:
-            # Adjust for numerical errors near zero
-            result = 0
-        return result
-
     if area >= area_sphere:
-        colatitude = pi
-    elif area <= 0:
-        colatitude = 0
-    else:
-        if area > area_sphere / 2:
-            flipped = True
-            area = area_sphere - area
-        else:
-            flipped = False
-        res = root_scalar(f, args=(dim, area), bracket=[0, pi / 2], method="bisect")
-        s = res.root
-        if flipped:
-            colatitude = pi - s
-        else:
-            colatitude = s
-    return colatitude
+        return pi
+    if area <= 0:
+        return 0.0
+    if dim == 1:
+        return area / 2
+
+    flipped = area > area_sphere / 2
+    target = area_sphere - area if flipped else area
+
+    def residual(s):
+        fraction = _cap_fraction(dim, math.sin(s / 2) ** 2)
+        result = float(area_sphere * fraction - target)
+        # Preserve the tolerance used when rounding collar region counts.
+        return 0.0 if -1e-12 < result < 0 else result
+
+    s = root_scalar(residual, bracket=[0, pi / 2], method="bisect").root
+    return pi - s if flipped else s
 
 
 def get_region_area(dim, N):
