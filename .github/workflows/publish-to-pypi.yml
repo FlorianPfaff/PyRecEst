@@ -204,11 +204,11 @@ jobs:
         uses: actions/github-script@v9
         env:
           VERSION: ${{ steps.meta.outputs.version }}
-          RELEASE_TAG: ${{ steps.release.outputs.release_tag }}
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
         with:
           script: |
             const version = process.env.VERSION;
-            const releaseTag = process.env.RELEASE_TAG || version;
+            const releaseTag = process.env.RELEASE_TAG;
 
             const getRelease = async () => {
               const response = await github.rest.repos.getReleaseByTag({
@@ -271,9 +271,10 @@ jobs:
               throw error;
             }
 
-            const publishedAt = Date.parse(release.published_at || release.created_at);
+            const publishedAt = Date.parse(release.published_at);
 
             if (
+              release.draft ||
               !Number.isFinite(upstreamStartedAt) ||
               !Number.isFinite(publishedAt) ||
               publishedAt < upstreamStartedAt
@@ -281,6 +282,18 @@ jobs:
               core.info(
                 `Release ${releaseTag} was not created by the completed upstream run; skipping publish.`
               );
+              core.setOutput("publish_allowed", "false");
+              return;
+            }
+
+            // A second push can finish while the first is creating its release.
+            const { data: taggedCommit } = await github.rest.repos.getCommit({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: `refs/tags/${releaseTag}`,
+            });
+            if (taggedCommit.sha !== context.payload.workflow_run.head_sha) {
+              core.info(`Tag ${releaseTag} belongs to another commit. Skipping publish.`);
               core.setOutput("publish_allowed", "false");
               return;
             }

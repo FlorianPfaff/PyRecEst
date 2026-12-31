@@ -1,8 +1,9 @@
 name: Check for version change, add tag, build, and publish
 
 on: # yamllint disable-line rule:truthy
-  pull_request:
-    types: [closed]
+  # The PyPI workflow filters on the upstream run's head branch.
+  # A closed pull request still reports the source branch, even after merging.
+  push:
     branches:
       - main
   #checkov:skip=CKV_GHA_7:workflow_dispatch inputs are intentional for manual release control
@@ -28,7 +29,6 @@ permissions:
 jobs:
   check_if_tag_exists:
     runs-on: ubuntu-latest
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true }}
     outputs:
       tag_version: ${{ steps.extract_version_and_check_tag.outputs.tag_version }}
       tag_exists: ${{ steps.extract_version_and_check_tag.outputs.tag_exists }}
@@ -39,7 +39,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref || github.ref_name }}
+          ref: ${{ github.sha }}
 
       - name: Set mode
         id: set_mode
@@ -90,7 +90,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref || github.ref_name }}
+          ref: ${{ github.sha }}
 
       - name: Create new tag
         id: create_tag
@@ -128,7 +128,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref || github.ref_name }}
+          ref: ${{ github.sha }}
 
       - name: Set up Python
         uses: actions/setup-python@v7
