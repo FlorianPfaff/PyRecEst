@@ -6,6 +6,8 @@ import os
 import warnings
 from operator import index as _operator_index
 
+from pyrecest._backend._common import _preferred_torch_device
+
 
 def _pytorch_scalar_tensor_index(index, torch_module):
     """Return Python int indices for scalar integer tensors."""
@@ -62,18 +64,6 @@ def _patch_pytorch_assignment_scalar_tensor_indices() -> None:
     pytorch_backend.assignment_by_sum = _wrap_pytorch_assignment_helper(
         pytorch_backend.assignment_by_sum, _torch
     )
-
-
-def _preferred_pytorch_device(torch_module, *values):
-    """Return a non-CPU tensor device when mixed-device operands are present."""
-
-    for value in values:
-        if torch_module.is_tensor(value) and value.device.type != "cpu":
-            return value.device
-    for value in values:
-        if torch_module.is_tensor(value):
-            return value.device
-    return None
 
 
 def _patch_pytorch_diag_numpy_contract() -> None:
@@ -478,7 +468,7 @@ def _patch_raw_pytorch_comparison_numpy_contract() -> None:
     active_pytorch_backend = getattr(backend, "__backend_name__", None) == "pytorch"
 
     def _coerce_binary_args(x, y):
-        device = _preferred_pytorch_device(_torch, x, y)
+        device = _preferred_torch_device(_torch, x, y)
         if not _torch.is_tensor(x):
             x = _torch.as_tensor(x, device=device)
         elif device is not None and x.device != device:
@@ -536,7 +526,7 @@ def _patch_raw_pytorch_isclose_equal_nan_contract() -> None:
         atol=pytorch_backend.atol,
         equal_nan=False,
     ):
-        device = _preferred_pytorch_device(_torch, x, y)
+        device = _preferred_torch_device(_torch, x, y)
         if not _torch.is_tensor(x):
             x = _torch.as_tensor(x, device=device)
         elif device is not None and x.device != device:

@@ -308,7 +308,10 @@ def set_diag(x, new_diag):
 
 
 def copy(x):
-    return x.copy()
+    """Preserve NumPy dtypes and use backend defaults for Python inputs."""
+    if isinstance(x, (_np.ndarray, _np.generic)):
+        return _np.copy(x)
+    return array(x)
 
 
 def array_from_sparse(indices, data, target_shape):

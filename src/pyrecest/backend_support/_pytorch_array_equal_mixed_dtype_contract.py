@@ -2,16 +2,7 @@
 
 from __future__ import annotations
 
-
-def _preferred_pytorch_device(torch_module, *values):
-    """Return a non-CPU tensor device when mixed-device operands are present."""
-    for value in values:
-        if torch_module.is_tensor(value) and value.device.type != "cpu":
-            return value.device
-    for value in values:
-        if torch_module.is_tensor(value):
-            return value.device
-    return None
+from pyrecest._backend._common import _preferred_torch_device
 
 
 def _tensor_on_device(torch_module, value, *, device):
@@ -64,7 +55,7 @@ def patch_pytorch_array_equal_mixed_dtype_contract() -> None:
         return
 
     def array_equal(a, b, equal_nan=False):
-        device = _preferred_pytorch_device(torch, a, b)
+        device = _preferred_torch_device(torch, a, b)
         a = _tensor_on_device(torch, a, device=device)
         b = _tensor_on_device(torch, b, device=device)
         if tuple(a.shape) != tuple(b.shape):

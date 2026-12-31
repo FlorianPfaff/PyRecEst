@@ -4,16 +4,7 @@ from __future__ import annotations
 
 from operator import index as _operator_index
 
-
-def _preferred_pytorch_device(torch_module, *values):
-    """Return an existing non-CPU tensor device, falling back to any tensor."""
-    for value in values:
-        if torch_module.is_tensor(value) and value.device.type != "cpu":
-            return value.device
-    for value in values:
-        if torch_module.is_tensor(value):
-            return value.device
-    return None
+from pyrecest._backend._common import _preferred_torch_device
 
 
 def _trapezoid_axis(axis, torch_module=None) -> int:
@@ -90,7 +81,7 @@ def patch_pytorch_trapezoid_numpy_contract() -> None:
     def trapezoid(y, x=None, dx=1.0, axis=-1):
         dim = _trapezoid_axis(axis, torch)
         device_values = (y, dx) if x is None else (y, x)
-        device = _preferred_pytorch_device(torch, *device_values)
+        device = _preferred_torch_device(torch, *device_values)
         y = _as_trapezoid_tensor(y, torch, device=device)
 
         if x is None:

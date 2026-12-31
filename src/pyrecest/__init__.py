@@ -10,25 +10,6 @@ from pyrecest.backend import copy  # noqa: F401
 _register_backend_submodules()
 
 
-def _patch_shared_numpy_copy_facade() -> None:
-    """Make shared NumPy backend copy accept scalar and array-like inputs."""
-
-    import pyrecest.backend as backend  # pylint: disable=import-outside-toplevel
-
-    if getattr(backend, "__backend_name__", None) not in {"autograd", "numpy"}:
-        return
-
-    original_copy = backend.copy
-
-    def copy_arraylike(x):
-        return original_copy(backend.array(x))
-
-    copy_arraylike.__name__ = getattr(original_copy, "__name__", "copy")
-    copy_arraylike.__doc__ = getattr(original_copy, "__doc__", None)
-    backend.copy = copy_arraylike
-    globals()["copy"] = backend.copy
-
-
 def _patch_shared_numpy_squeeze_facade() -> None:
     """Make shared NumPy squeeze reject out-of-bounds axes before shape access."""
 
@@ -168,7 +149,6 @@ def _patch_pytorch_one_hot_integer_label_facade() -> None:
         backend.one_hot = one_hot
 
 
-_patch_shared_numpy_copy_facade()
 _patch_shared_numpy_squeeze_facade()
 _patch_set_diag_arraylike_facade()
 

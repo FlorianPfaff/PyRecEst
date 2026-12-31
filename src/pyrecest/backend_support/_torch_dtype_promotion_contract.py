@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from operator import index as _operator_index
 
+from pyrecest._backend._common import _preferred_torch_device
+
 
 def patch_pytorch_dtype_promotion_contract() -> None:
     """Make PyTorch backend helpers use PyRecEst compatibility contracts."""
@@ -543,17 +545,6 @@ def _patch_pytorch_assignment_numpy_index_contract(
             setattr(backend, helper_name, wrapped_helper)
 
 
-def _preferred_pytorch_device(torch_module, *values):
-    """Return a non-CPU tensor device when mixed-device operands are present."""
-    for value in values:
-        if torch_module.is_tensor(value) and value.device.type != "cpu":
-            return value.device
-    for value in values:
-        if torch_module.is_tensor(value):
-            return value.device
-    return None
-
-
 def _as_pytorch_tensor_on_device(value, torch_module, *, device, dtype=None):
     """Return ``value`` as a tensor on ``device``."""
     if torch_module.is_tensor(value):
@@ -584,14 +575,14 @@ def _patch_pytorch_logical_device_contract(raw_pytorch, backend, torch) -> None:
     original_where = raw_pytorch.where
 
     def logical_and(x, y):
-        device = _preferred_pytorch_device(torch, x, y)
+        device = _preferred_torch_device(torch, x, y)
         return torch.logical_and(
             _as_pytorch_tensor_on_device(x, torch, device=device),
             _as_pytorch_tensor_on_device(y, torch, device=device),
         )
 
     def where(condition, x=None, y=None):
-        device = _preferred_pytorch_device(torch, condition, x, y)
+        device = _preferred_torch_device(torch, condition, x, y)
         condition = _as_pytorch_tensor_on_device(
             condition,
             torch,
@@ -645,7 +636,7 @@ def _binary_operand(value, torch_module, *, box_array_like, device):
 
 def _wrap_binary_device_helper(original_helper, torch_module, *, box_x2):
     def binary_helper(x1, x2, *args, **kwargs):
-        device = _preferred_pytorch_device(torch_module, x1, x2)
+        device = _preferred_torch_device(torch_module, x1, x2)
         x1 = _binary_operand(x1, torch_module, box_array_like=True, device=device)
         x2 = _binary_operand(x2, torch_module, box_array_like=box_x2, device=device)
         return original_helper(x1, x2, *args, **kwargs)
@@ -658,7 +649,7 @@ def _wrap_binary_device_helper(original_helper, torch_module, *, box_x2):
 
 def _wrap_tensor_binary_device_helper(original_helper, torch_module):
     def binary_helper(x1, x2, *args, **kwargs):
-        device = _preferred_pytorch_device(torch_module, x1, x2)
+        device = _preferred_torch_device(torch_module, x1, x2)
         x1 = _as_pytorch_tensor_on_device(x1, torch_module, device=device)
         x2 = _as_pytorch_tensor_on_device(x2, torch_module, device=device)
         return original_helper(x1, x2, *args, **kwargs)
