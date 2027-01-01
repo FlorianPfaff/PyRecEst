@@ -7,7 +7,7 @@ from pyrecest._backend.jax import random  # noqa: E402
 
 
 def test_uniform_rejects_unusable_bounds():
-    too_large = np.finfo(float).max * 2.0
+    too_large = np.inf
 
     with pytest.raises(ValueError, match="finite"):
         random.uniform(0.0, too_large)

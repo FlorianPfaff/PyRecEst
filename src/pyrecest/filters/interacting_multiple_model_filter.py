@@ -26,6 +26,7 @@ from pyrecest.backend import (
     outer,
     pi,
     stack,
+    transpose,
     where,
     zeros,
     zeros_like,
@@ -728,7 +729,7 @@ class InteractingMultipleModelFilter(AbstractFilter, EuclideanFilterMixin):
             ) from exc
         logdet = 2.0 * float(log(diagonal(cholesky_factor)).sum())
         mahalanobis_distance = float(
-            innovation.T @ linalg.solve(innovation_covariance, innovation)
+            transpose(innovation) @ linalg.solve(innovation_covariance, innovation)
         )
         return float(
             -0.5

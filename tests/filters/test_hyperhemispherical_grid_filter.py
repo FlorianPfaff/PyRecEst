@@ -1,8 +1,7 @@
 import unittest
-import warnings
 
 import pyrecest.backend
-from pyrecest.backend import allclose, array, linalg
+from pyrecest.backend import allclose, array, linalg, ones, pi
 from pyrecest.backend import sum as backend_sum
 from pyrecest.distributions import (
     HyperhemisphericalWatsonDistribution,
@@ -21,7 +20,7 @@ from pyrecest.filters.hyperhemispherical_grid_filter import (
 
 class TestHyperhemisphericalGridFilter(unittest.TestCase):
     def setUp(self):
-        self.n_grid = 50
+        self.n_grid = 100
         self.dim = 2  # manifold dim (S2-half)
         self.watson_init = HyperhemisphericalWatsonDistribution(
             array([0.0, 0.0, 1.0]), 5.0
@@ -46,8 +45,7 @@ class TestHyperhemisphericalGridFilter(unittest.TestCase):
     )
     def test_set_state_from_distribution(self):
         f = HyperhemisphericalGridFilter(self.n_grid, self.dim)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
+        with self.assertWarnsRegex(RuntimeWarning, "setState:nonGrid"):
             f.filter_state = self.watson_init
         self.assertIsInstance(f.filter_state, HyperhemisphericalGridDistribution)
 
@@ -57,15 +55,12 @@ class TestHyperhemisphericalGridFilter(unittest.TestCase):
     )
     def test_set_state_from_grid_distribution(self):
         f = HyperhemisphericalGridFilter(self.n_grid, self.dim)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
+        with self.assertWarnsRegex(RuntimeWarning, "setState:nonGrid"):
             f.filter_state = self.watson_init
         gd = f.filter_state
         # Setting from a grid distribution with the same grid should work silently.
         f2 = HyperhemisphericalGridFilter(self.n_grid, self.dim)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            f2.filter_state = gd
+        f2.filter_state = gd
         self.assertIsInstance(f2.filter_state, HyperhemisphericalGridDistribution)
 
     @unittest.skipIf(
@@ -84,8 +79,7 @@ class TestHyperhemisphericalGridFilter(unittest.TestCase):
     )
     def test_get_point_estimate_concentrated(self):
         f = HyperhemisphericalGridFilter(self.n_grid, self.dim)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
+        with self.assertWarnsRegex(RuntimeWarning, "setState:nonGrid"):
             f.filter_state = self.watson_init
         p = f.get_point_estimate()
         self.assertAlmostEqual(float(linalg.norm(p)), 1.0, places=5)
@@ -123,8 +117,7 @@ class TestHyperhemisphericalGridFilter(unittest.TestCase):
     )
     def test_update_identity(self):
         f = HyperhemisphericalGridFilter(self.n_grid, self.dim)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
+        with self.assertWarnsRegex(RuntimeWarning, "setState:nonGrid"):
             f.filter_state = self.watson_init
         z = array([0.0, 0.0, 1.0])
         f.update_identity(self.watson_meas, z)
@@ -152,6 +145,8 @@ class TestHyperhemisphericalGridFilter(unittest.TestCase):
         )
         self.assertIsInstance(f_trans, SdHalfCondSdHalfGridDistribution)
         self.assertEqual(f_trans.grid_values.shape, (self.n_grid, self.n_grid))
+        integrals = backend_sum(f_trans.grid_values, axis=0) * (2 * pi / self.n_grid)
+        self.assertTrue(allclose(integrals, ones(self.n_grid), atol=0.01))
 
     @unittest.skipIf(
         pyrecest.backend.__backend_name__ == "jax",  # pylint: disable=no-member
@@ -170,8 +165,7 @@ class TestHyperhemisphericalGridFilter(unittest.TestCase):
     )
     def test_predict_nonlinear_via_transition_density(self):
         f = HyperhemisphericalGridFilter(self.n_grid, self.dim)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
+        with self.assertWarnsRegex(RuntimeWarning, "setState:nonGrid"):
             f.filter_state = self.watson_init
         f_trans = HyperhemisphericalGridFilter.sys_noise_to_transition_density(
             self.watson_sys, self.n_grid
@@ -209,11 +203,9 @@ class TestHyperhemisphericalGridFilter(unittest.TestCase):
     )
     def test_predict_identity_watson(self):
         f = HyperhemisphericalGridFilter(self.n_grid, self.dim)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
+        with self.assertWarnsRegex(RuntimeWarning, "setState:nonGrid"):
             f.filter_state = self.watson_init
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
+        with self.assertWarnsRegex(UserWarning, "PredictIdentity:Inefficient"):
             f.predict_identity(self.watson_sys)
         p = f.get_point_estimate()
         self.assertAlmostEqual(float(linalg.norm(p)), 1.0, places=5)

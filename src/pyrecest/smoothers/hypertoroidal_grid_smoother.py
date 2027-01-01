@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import math
 
 from pyrecest.backend import allclose, asarray, ones, pi, reshape
@@ -123,13 +124,11 @@ class HypertoroidalGridSmoother(AbstractSmoother):
     def _make_grid_distribution_like(
         values, reference: HypertoroidalGridDistribution
     ) -> HypertoroidalGridDistribution:
-        return HypertoroidalGridDistribution(
-            grid_values=reshape(values, reference.grid_values.shape),
-            grid_type=reference.grid_type,
-            grid=reference.grid,
-            enforce_pdf_nonnegative=reference.enforce_pdf_nonnegative,
-            dim=reference.dim,
-        )
+        # Backward messages are defined only up to scale. Keep validation of
+        # invalid mass, but do not warn when removing that arbitrary scale.
+        message = copy.copy(reference)
+        message.grid_values = reshape(values, reference.grid_values.shape)
+        return message.normalize_in_place(warn_unnorm=False)
 
     @staticmethod
     def _as_grid_distribution_list(

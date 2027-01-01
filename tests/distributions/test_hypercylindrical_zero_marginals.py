@@ -18,7 +18,7 @@ class TestHypercylindricalZeroMarginals(unittest.TestCase):
         gaussian = GaussianDistribution(array([0.0]), array([[1.0]]))
 
         def joint_pdf(xs):
-            angular_factor = np.sin(np.asarray(xs[:, 0])) ** 2
+            angular_factor = np.sin(np.asarray(xs[:, 0])) ** 2 / np.pi
             return angular_factor * np.asarray(gaussian.pdf(xs[:, 1:]))
 
         dist = HypercylindricalStateSpaceSubdivisionDistribution.from_function(

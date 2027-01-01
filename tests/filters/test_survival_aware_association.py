@@ -16,6 +16,7 @@ from pyrecest.filters.survival_aware_crp import (
     SurvivalAwareTrackEvidence,
 )
 from pyrecest.filters.track_manager import Track, TrackStatus
+from tests.filters._backend_warnings import association_backend_warning
 
 
 def _track(mean, *, track_id=0, hits=3, misses=0, existence=1.0):
@@ -144,14 +145,15 @@ class SurvivalAwareAssociationTest(unittest.TestCase):
             visibility_probability=1.0,
         )
 
-        hypotheses = survival_aware_linear_gaussian_association_hypotheses(
-            [track],
-            array([[0.05]]),
-            array([[1.0]]),
-            array([[0.1]]),
-            measurement_axis="columns",
-            config=config,
-        )
+        with association_backend_warning():
+            hypotheses = survival_aware_linear_gaussian_association_hypotheses(
+                [track],
+                array([[0.05]]),
+                array([[1.0]]),
+                array([[0.1]]),
+                measurement_axis="columns",
+                config=config,
+            )
 
         self.assertEqual(len(hypotheses), 1)
         metadata = hypotheses[0].metadata
@@ -178,7 +180,8 @@ class SurvivalAwareAssociationTest(unittest.TestCase):
             config=config,
         )
 
-        result = associator(tracks, measurements, measurement_axis="columns")
+        with association_backend_warning():
+            result = associator(tracks, measurements, measurement_axis="columns")
 
         self.assertEqual(result.matches, [(0, 0)])
         self.assertEqual(result.unmatched_measurement_indices, [1])

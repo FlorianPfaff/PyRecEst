@@ -377,10 +377,8 @@ def solve(a, b):
 
 
 def quadratic_assignment(a, b, options=None):
-    return list(
-        _scipy.optimize.quadratic_assignment(
-            _as_numpy_no_grad(a), _as_numpy_no_grad(b), options=options
-        ).col_ind
+    return _gsnplinalg.quadratic_assignment(
+        _as_numpy_no_grad(a), _as_numpy_no_grad(b), options=options
     )
 
 

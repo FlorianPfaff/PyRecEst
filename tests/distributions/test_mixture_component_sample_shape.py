@@ -19,7 +19,8 @@ def test_mixture_rejects_component_that_returns_too_few_samples():
         array([0.0, 0.0]),
         array([[1.0, 0.0], [0.0, 1.0]]),
     )
-    mixture = LinearMixture([component], array([1.0]))
+    with pytest.warns(UserWarning, match="consider using GaussianMixture"):
+        mixture = LinearMixture([component], array([1.0]))
 
     with pytest.raises(
         ValueError,
@@ -33,6 +34,7 @@ def test_mixture_accepts_component_sample_matrix_with_exact_shape():
         array([0.0, 0.0]),
         array([[1.0, 0.0], [0.0, 1.0]]),
     )
-    mixture = LinearMixture([component], array([1.0]))
+    with pytest.warns(UserWarning, match="consider using GaussianMixture"):
+        mixture = LinearMixture([component], array([1.0]))
 
     assert mixture.sample(3).shape == (3, 2)

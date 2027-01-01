@@ -1,13 +1,12 @@
 import unittest
+import warnings
 
 import numpy.testing as npt
 from pyrecest.backend import (  # pylint: disable=redefined-builtin
-    abs,
     array,
     asarray,
-    exp,
+    cos,
     linspace,
-    minimum,
     ones,
     pi,
     random,
@@ -19,6 +18,11 @@ from pyrecest.distributions.conditional.td_cond_td_grid_distribution import (
 from pyrecest.distributions.hypertorus.hypertoroidal_grid_distribution import (
     HypertoroidalGridDistribution,
 )
+
+
+def _circular_density(diff):
+    """Normalized over either argument of an equally spaced circular grid."""
+    return (1.0 + 0.5 * cos(diff)) / (2 * pi)
 
 
 def _make_normalized_grid_values(n: int):
@@ -64,7 +68,9 @@ class TdCondTdGridDistributionTest(unittest.TestCase):
         n = 5
         grid = linspace(0.0, 2.0 * pi - 2.0 * pi / n, n).reshape(-1, 1)
         gv = ones((n, n))  # neither rows nor cols sum to 1/(2pi)
-        with self.assertWarns(UserWarning):
+        with self.assertWarnsRegex(
+            UserWarning, "When conditioning values for the first torus"
+        ):
             TdCondTdGridDistribution(grid, gv)
 
     # -------------------------------------------------------------- normalize
@@ -79,15 +85,12 @@ class TdCondTdGridDistributionTest(unittest.TestCase):
     # -------------------------------------------------------------- multiply
 
     def test_multiply_same_grid(self):
-        import warnings
-
         n = 6
         grid = linspace(0.0, 2.0 * pi - 2.0 * pi / n, n).reshape(-1, 1)
         gv = _make_normalized_grid_values(n)
         td1 = TdCondTdGridDistribution(grid, gv)
         td2 = TdCondTdGridDistribution(grid, gv)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
+        with self.assertWarnsRegex(UserWarning, "Multiply:UnnormalizedResult"):
             result = td1.multiply(td2)
         npt.assert_allclose(
             asarray(result.grid_values),
@@ -110,14 +113,13 @@ class TdCondTdGridDistributionTest(unittest.TestCase):
     # -------------------------------------------------------------- from_function
 
     def test_from_function_t1(self):
-        """from_function should recover a wrapped-normal-like conditional."""
+        """from_function should recover a normalized circular conditional."""
         n = 20
         dim = 2  # T1 x T1
 
         def cond_fun(a, b):
-            # Simple Gaussian-like conditional (unnormalized, normalized per column)
             diff = asarray(a)[:, 0] - asarray(b)[:, 0]
-            return exp(-0.5 * minimum(diff**2, (2 * pi - abs(diff)) ** 2))
+            return _circular_density(diff)
 
         td = TdCondTdGridDistribution.from_function(
             cond_fun,
@@ -141,7 +143,7 @@ class TdCondTdGridDistributionTest(unittest.TestCase):
             a_arr = asarray(a)[:, 0]
             b_arr = asarray(b)[:, 0]
             diff = a_arr[:, None] - b_arr[None, :]
-            return exp(-0.5 * minimum(diff**2, (2 * pi - abs(diff)) ** 2))
+            return _circular_density(diff)
 
         td = TdCondTdGridDistribution.from_function(
             cond_fun_cp,
@@ -184,26 +186,21 @@ class TdCondTdGridDistributionTest(unittest.TestCase):
                 self.assertIsInstance(marginal, HypertoroidalGridDistribution)
                 self.assertEqual(marginal.dim, 1)
 
-    def test_marginalize_out_sums(self):
+    def test_marginalize_out_preserves_unit_mass_without_warning(self):
         n = 5
         grid = linspace(0.0, 2.0 * pi - 2.0 * pi / n, n).reshape(-1, 1)
         gv = _make_normalized_grid_values(n)
         td = TdCondTdGridDistribution(grid, gv)
 
-        # marginalize_out(1) sums rows; HGD normalizes, so check proportionality
-        m1 = td.marginalize_out(1)
-        expected_unnorm = gv.sum(axis=0)
-        actual_unnorm = asarray(m1.grid_values) * float(m1.integrate())
-        # Check proportionality (ratio should be constant)
-        ratio = actual_unnorm / expected_unnorm
-        npt.assert_allclose(ratio, ratio[0] * ones(n), atol=1e-12)
-
-        # marginalize_out(2) sums cols
-        m2 = td.marginalize_out(2)
-        expected_unnorm2 = gv.sum(axis=1)
-        actual_unnorm2 = asarray(m2.grid_values) * float(m2.integrate())
-        ratio2 = actual_unnorm2 / expected_unnorm2
-        npt.assert_allclose(ratio2, ratio2[0] * ones(n), atol=1e-12)
+        for first_or_second in (1, 2):
+            with self.subTest(first_or_second=first_or_second):
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error", UserWarning)
+                    marginal = td.marginalize_out(first_or_second)
+                npt.assert_allclose(marginal.integrate(), 1.0, atol=1e-12)
+                npt.assert_allclose(
+                    marginal.grid_values, gv.mean(axis=first_or_second - 1), atol=1e-12
+                )
 
     def test_marginalize_out_invalid_raises(self):
         n = 5
@@ -220,7 +217,7 @@ class TdCondTdGridDistributionTest(unittest.TestCase):
     def test_fix_dim_returns_hgd(self):
         n = 5
         grid_np = linspace(0.0, 2.0 * pi - 2.0 * pi / n, n).reshape(-1, 1)
-        gv = _make_normalized_grid_values(n)
+        gv = _circular_density(grid_np - grid_np.T)
         td = TdCondTdGridDistribution(grid_np, gv)
 
         for first_or_second in (1, 2):
@@ -276,7 +273,7 @@ class TdCondTdGridDistributionTest(unittest.TestCase):
 
         def cond_fun(a, b):
             diff = asarray(a)[:, 0] - asarray(b)[:, 0]
-            return exp(-0.5 * diff**2)
+            return _circular_density(diff)
 
         td = TdCondTdGridDistribution.from_function(
             cond_fun, n, fun_does_cartesian_product=False, dim=dim

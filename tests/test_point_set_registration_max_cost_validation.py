@@ -14,7 +14,7 @@ class TestRegistrationMaxCostValidation(unittest.TestCase):
     def test_solve_gated_assignment_rejects_nonnumeric_max_cost(self):
         cost_matrix = array([[0.5]])
 
-        for invalid_max_cost in (True, False, "1.0", b"1.0"):
+        for invalid_max_cost in (True, False, "1.0", b"1.0", bytearray(b"1.0")):
             with self.subTest(invalid_max_cost=invalid_max_cost):
                 with self.assertRaisesRegex(ValueError, "max_cost"):
                     solve_gated_assignment(cost_matrix, max_cost=invalid_max_cost)

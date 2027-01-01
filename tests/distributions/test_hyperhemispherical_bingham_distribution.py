@@ -33,12 +33,10 @@ class HyperhemisphericalBinghamDistributionTest(unittest.TestCase):
         if B.dim == 3:
             B.distFullSphere.F = 2.98312  # Precomputed normalization constant
         testpoints = pyrecest.backend.random.uniform(size=(20, B.dim + 1))
-        testpoints /= pyrecest.backend.linalg.norm(testpoints, axis=0)
-        for i in range(testpoints.shape[0]):
-            expected = (
-                2.0 / B.F * exp(testpoints[i] @ M @ diag(Z) @ M.T @ testpoints[i].T)
-            )
-            npt.assert_allclose(B.pdf(testpoints[i]), expected)
+        testpoints /= pyrecest.backend.linalg.norm(testpoints, axis=1)[:, None]
+        for point in testpoints:
+            expected = 2.0 / B.F * exp(point @ M @ diag(Z) @ M.T @ point)
+            npt.assert_allclose(B.pdf(point), expected)
 
 
 if __name__ == "__main__":

@@ -96,7 +96,6 @@ from jax.numpy import (  # For pyrecest; For Riemannian Score-based SDE
     minimum,
     mod,
     moveaxis,
-    ndim,
     nonzero,
     ones,
     ones_like,
@@ -264,6 +263,10 @@ def tril(m, k=0):
 
 def triu(m, k=0):
     return _jnp.triu(_jnp.asarray(m), k=k)
+
+
+def ndim(a):
+    return _jnp.asarray(a).ndim
 
 
 def argmax(a, axis=None, out=None, keepdims=False, **kwargs):

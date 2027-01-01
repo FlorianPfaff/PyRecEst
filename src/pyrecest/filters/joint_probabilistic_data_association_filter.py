@@ -19,6 +19,7 @@ from pyrecest.backend import (
     linalg,
     ones,
     outer,
+    transpose,
     zeros,
 )
 from pyrecest.distributions import GaussianDistribution
@@ -127,7 +128,7 @@ class JointProbabilisticDataAssociationFilter(AbstractNearestNeighborTracker):
         logdet = 2.0 * float(np.log(np.diag(np.asarray(cholesky_factor))).sum())
 
         mahalanobis_distance = float(
-            innovation.T @ linalg.solve(innovation_covariance, innovation)
+            transpose(innovation) @ linalg.solve(innovation_covariance, innovation)
         )
         log_likelihood = -0.5 * (
             innovation.shape[0] * log(2.0 * pi) + logdet + mahalanobis_distance

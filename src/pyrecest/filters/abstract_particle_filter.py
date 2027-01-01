@@ -71,7 +71,9 @@ def _normalize_nonadditive_noise_weights(weights):
         raise ValueError("Noise weights must be nonnegative.")
 
     try:
-        weight_sum = sum(weights)
+        # Route overflow in a NumPy reduction to the scaled fallback below.
+        with np.errstate(over="raise"):
+            weight_sum = sum(weights)
         host_weight_sum = float(np.asarray(pyrecest.backend.to_numpy(weight_sum)))
     except FloatingPointError:
         weight_sum = None

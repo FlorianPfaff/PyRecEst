@@ -102,7 +102,8 @@ class AbstractDiracDistribution(AbstractDistributionType):
             raise ValueError("Dirac weights must be nonnegative.")
 
         try:
-            total_weight = sum(w)
+            with np.errstate(over="raise"):
+                total_weight = sum(w)
         except FloatingPointError:
             total_weight = None
         if (

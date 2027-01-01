@@ -1,4 +1,5 @@
 import unittest
+import warnings
 
 import numpy as np
 
@@ -28,7 +29,8 @@ class NonadditiveParticleWeightExtremesTest(unittest.TestCase):
             self._subnormal_weights(),
             self._overflowing_sum_weights(),
         ):
-            with self.subTest(weights=weights):
+            with self.subTest(weights=weights), warnings.catch_warnings():
+                warnings.simplefilter("error", RuntimeWarning)
                 normalized = _normalize_nonadditive_noise_weights(weights)
                 self.assertTrue(allclose(normalized, expected))
 

@@ -3,7 +3,7 @@ name = "pyrecest"
 description = "Framework for recursive Bayesian estimation in Python."
 readme = "README.md"
 authors = ["Florian Pfaff <pfaff@ias.uni-stuttgart.de>"]
-version = "2.5.3"
+version = "2.5.4"
 include = ["src/pyrecest/py.typed"]
 license = "MIT"
 keywords = [
@@ -97,6 +97,13 @@ profile = "black"
 
 [tool.pytest.ini_options]
 filterwarnings = [
+    # Treat numerical failures and backend API regressions as test failures.
+    "error::RuntimeWarning",
+    "error::scipy.integrate.IntegrationWarning",
+    'error::DeprecationWarning:(pyrecest|tests|numpy\.fft)(\.|$)',
+    'error::FutureWarning:(pyrecest|tests|scipy\.optimize)(\.|$)',
+    "error:The use of `x.T` on tensors:UserWarning",
+    "error:The given buffer is not writable:UserWarning",
     "error:__array_wrap__ must accept context and return_scalar:DeprecationWarning",
     "ignore::DeprecationWarning:mpmath.*",
     "ignore::scipy.optimize.OptimizeWarning",

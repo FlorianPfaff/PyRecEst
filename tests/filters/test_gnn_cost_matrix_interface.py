@@ -69,12 +69,15 @@ class GnnCostMatrixInterfaceTest(unittest.TestCase):
         measurements = array([[100.0], [0.0]])
         impossible_costs = array([[float("inf")]])
 
-        tracker.update_linear(
-            measurements,
-            eye(2),
-            eye(2),
-            pairwise_cost_matrix=impossible_costs,
-        )
+        with self.assertWarnsRegex(
+            UserWarning, "GNN: No measurement was within gating threshold"
+        ):
+            tracker.update_linear(
+                measurements,
+                eye(2),
+                eye(2),
+                pairwise_cost_matrix=impossible_costs,
+            )
 
         npt.assert_allclose(tracker.get_point_estimate(), prior_estimate)
 

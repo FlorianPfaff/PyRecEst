@@ -27,6 +27,16 @@ def test_velocity_aided_alias_points_to_tracker_class():
     assert VelocityAidedMemQkfTracker is VelocityAidedMEMQKFTracker
 
 
+def test_heading_variance_propagates_isotropic_velocity_uncertainty():
+    tracker = _make_tracker()
+    heading, variance = tracker._heading_moments_from_velocity(
+        tracker.kinematic_state, tracker.covariance
+    )
+    # For isotropic velocity noise, the angle variance is sigma^2 / speed^2.
+    np.testing.assert_allclose(float(heading), np.arctan2(4.0, 3.0))
+    np.testing.assert_allclose(float(variance), 0.25 + 0.04 / 25.0)
+
+
 def test_heading_update_is_soft_not_locked():
     tracker = _make_tracker()
     initial_orientation = float(tracker.shape_state[0])

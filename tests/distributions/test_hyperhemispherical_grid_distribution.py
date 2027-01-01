@@ -1,11 +1,15 @@
 import copy
 import unittest
 import warnings
+from unittest.mock import patch
 
 import numpy.testing as npt
 import pyrecest
 from pyrecest.backend import array, eye, mean, sqrt
-from pyrecest.distributions import HypersphericalMixture
+from pyrecest.distributions import (
+    HypersphericalDiracDistribution,
+    HypersphericalMixture,
+)
 from pyrecest.distributions.hypersphere_subset.bingham_distribution import (
     BinghamDistribution,
 )
@@ -41,12 +45,25 @@ class HyperhemisphericalGridDistributionTest(unittest.TestCase):
 
     def test_to_full_sphere_rejects_unsupported_method(self):
         dist = HyperhemisphericalGridDistribution(
-            array([[0.0, 0.0, 1.0]]),
-            array([1.0]),
+            array([[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]]),
+            array([1.0, 1.0, 1.0]),
         )
 
         with self.assertRaisesRegex(ValueError, "antipodal"):
             dist.to_full_sphere(method="copy")
+
+    def test_scalar_and_batch_pdf_and_plot_weights(self):
+        grid = eye(3)
+        dist = HyperhemisphericalGridDistribution(grid, array([1.0, 2.0, 1.0]))
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            npt.assert_allclose(dist.pdf(grid[1]), dist.grid_values[1])
+            npt.assert_allclose(dist.pdf(grid), dist.grid_values)
+            with patch.object(
+                HypersphericalDiracDistribution, "plot", autospec=True
+            ) as plot:
+                dist.plot()
+            npt.assert_allclose(plot.call_args.args[0].w, [0.25, 0.5, 0.25])
 
     def test_from_function_rejects_unsupported_grid_type(self):
         with self.assertRaisesRegex(ValueError, "symmetric grid types"):

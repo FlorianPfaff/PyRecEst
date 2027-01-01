@@ -7,7 +7,6 @@ from pyrecest.backend import (
     any,
     mean,
     pi,
-    sum,
 )
 
 from .abstract_conditional_distribution import AbstractConditionalDistribution
@@ -77,13 +76,16 @@ class TdCondTdGridDistribution(AbstractConditionalDistribution):
 
     def marginalize_out(self, first_or_second):
         """
-        Marginalize out one of the two tori.
+        Marginalize out one of the two tori under a uniform prior on the second.
+
+        Each conditioning point has probability 1/n on an n-point grid.
+        Averaging over the selected axis preserves unit mass.
 
         Parameters
         ----------
         first_or_second : int  (1 or 2)
-            ``1`` marginalizes out the *first* dimension (sums over rows);
-            ``2`` marginalizes out the *second* dimension (sums over columns).
+            ``1`` marginalizes out the *first* dimension (averages over rows);
+            ``2`` marginalizes out the *second* dimension (averages over columns).
 
         Returns
         -------
@@ -95,9 +97,9 @@ class TdCondTdGridDistribution(AbstractConditionalDistribution):
         )
 
         if first_or_second == 1:
-            grid_values_sgd = sum(self.grid_values, 0)
+            grid_values_sgd = mean(self.grid_values, 0)
         elif first_or_second == 2:
-            grid_values_sgd = sum(self.grid_values, 1)
+            grid_values_sgd = mean(self.grid_values, 1)
         else:
             raise ValueError("first_or_second must be 1 or 2.")
 

@@ -21,6 +21,7 @@ from pyrecest.backend import (
     pi,
     sqrt,
     stack,
+    transpose,
 )
 from pyrecest.backend import sum as backend_sum
 from pyrecest.distributions import GaussianDistribution
@@ -1012,7 +1013,7 @@ class MultiHypothesisTracker(AbstractMultitargetTracker):
         innovation_cov = asarray(innovation_cov)
 
         mahalanobis_squared = float(
-            innovation.T @ linalg.solve(innovation_cov, innovation)
+            transpose(innovation) @ linalg.solve(innovation_cov, innovation)
         )
         det_val = float(linalg.det(innovation_cov))
         if det_val <= 0.0:

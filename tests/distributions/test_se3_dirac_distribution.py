@@ -171,7 +171,7 @@ class SE3DiracDistributionTest(unittest.TestCase):
             [
                 HyperhemisphericalUniformDistribution(3),
                 GaussianDistribution(
-                    array([1.0, 2.0, 3.0]).T, diag(array([3.0, 2.0, 1.0]))
+                    array([1.0, 2.0, 3.0]), diag(array([3.0, 2.0, 1.0]))
                 ),
             ]
         )

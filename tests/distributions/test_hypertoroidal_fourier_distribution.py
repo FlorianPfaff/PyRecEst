@@ -92,8 +92,9 @@ class HypertoroidalFourierDistributionTest(unittest.TestCase):
         arr = random.uniform(size=shape) + 0.5
         unnormalizedCoeffs = fft.fftshift(fft.fftn(arr))
         unnormalizedCoeffs[index] = 1
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", RuntimeWarning)
+        with self.assertWarnsRegex(
+            RuntimeWarning, "Coefficients apparently do not belong"
+        ):
             hfd = HypertoroidalFourierDistribution(
                 unnormalizedCoeffs, transformation=transform
             )
@@ -199,10 +200,10 @@ class HypertoroidalFourierDistributionTest(unittest.TestCase):
                 [0.0j, 0.0j, 0.0j, 0.0j, 0.0j, 0.0j, 0.0j, 0.0j, 0.0j],
             ]
         )
-        hfd = HypertoroidalFourierDistribution(coeffs, "sqrt")
+        # Normalize the full spectrum so that only truncation removes mass.
+        hfd = HypertoroidalFourierDistribution(coeffs / (2 * pi * sqrt(1.5)), "sqrt")
 
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", RuntimeWarning)
+        with self.assertWarnsRegex(RuntimeWarning, "Truncate:TooFewCoefficients"):
             hfd_trunc = hfd.truncate((7, 7))
 
         self.assertEqual(hfd_trunc.coeff_mat.shape, (7, 7))
@@ -259,9 +260,9 @@ class HypertoroidalFourierDistributionTest(unittest.TestCase):
             array([1.0, 2.0]), diag(array([0.5, 0.5]))
         )
 
-        hfd = HypertoroidalFourierDistribution.from_distribution(dist, 5, "identity")
+        hfd = HypertoroidalFourierDistribution.from_distribution(dist, 15, "identity")
 
-        self.assertEqual(hfd.coeff_mat.shape, (5, 5))
+        self.assertEqual(hfd.coeff_mat.shape, (15, 15))
 
     def test_from_distribution_rejects_invalid_coefficient_counts(self):
         dist = ToroidalWrappedNormalDistribution(

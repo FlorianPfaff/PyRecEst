@@ -1,6 +1,7 @@
 import numbers as _numbers
 
 import numpy as _onp
+from scipy.optimize import quadratic_assignment as _quadratic_assignment
 
 from ._dispatch import _common
 from ._dispatch import numpy as _np
@@ -189,7 +190,12 @@ def sqrtm(x):
 
 
 def quadratic_assignment(a, b, options=None):
-    return list(_scipy.optimize.quadratic_assignment(a, b, options=options).col_ind)
+    """Solve with a local generator unless the caller supplies an RNG."""
+    options = {} if options is None else dict(options)
+    rng = options.get("rng")
+    if rng is None or isinstance(rng, _numbers.Integral):
+        options["rng"] = _onp.random.default_rng(rng)
+    return list(_quadratic_assignment(a, b, options=options).col_ind)
 
 
 def qr(a, mode="reduced"):

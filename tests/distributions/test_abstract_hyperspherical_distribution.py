@@ -96,7 +96,10 @@ class AbstractHypersphericalDistributionTest(unittest.TestCase):
     def test_mean_direction_numerical_undefined_for_uniform_circle(self):
         """Tests that undefined mean directions are reported explicitly."""
         uniform_circle = HypersphericalUniformDistribution(1)
-        with self.assertRaisesRegex(ValueError, "Mean direction is undefined"):
+        with (
+            self.assertWarnsRegex(UserWarning, "Mean direction is undefined"),
+            self.assertRaisesRegex(ValueError, "Mean direction is undefined"),
+        ):
             uniform_circle.mean_direction_numerical()
 
     def test_mode_numerical_rejects_jax_backend(self):

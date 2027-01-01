@@ -1,5 +1,4 @@
 import unittest
-import warnings
 
 import pyrecest.backend
 from pyrecest.backend import allclose, array, ones
@@ -19,7 +18,7 @@ from pyrecest.models import (
 
 class TestGridFilterModelAdapters(unittest.TestCase):
     def setUp(self):
-        self.n_grid = 50
+        self.n_grid = 100
         self.dim = 2
         self.initial_distribution = HyperhemisphericalWatsonDistribution(
             array([0.0, 0.0, 1.0]), 5.0
@@ -29,8 +28,7 @@ class TestGridFilterModelAdapters(unittest.TestCase):
 
     def _initialized_filter(self):
         filter_instance = HyperhemisphericalGridFilter(self.n_grid, self.dim)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
+        with self.assertWarnsRegex(RuntimeWarning, "setState:nonGrid"):
             filter_instance.filter_state = self.initial_distribution
         return filter_instance
 

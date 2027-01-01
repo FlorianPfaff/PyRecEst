@@ -64,6 +64,14 @@ class TestHypertoroidalDiracDistribution(TestAbstractDiracDistribution):
         self.assertEqual(dist.dim, 1)
         npt.assert_allclose(dist.d, array([0.1, 0.2, 0.3]))
 
+    def test_one_dimensional_moment_accepts_flat_and_column_locations(self):
+        for locations in ([0.0, pi / 2], [[0.0], [pi / 2]]):
+            with self.subTest(locations=locations):
+                dist = HypertoroidalDiracDistribution(locations, [0.25, 0.75], dim=1)
+                moment = dist.trigonometric_moment(1)
+                self.assertEqual(moment.shape, (1,))
+                npt.assert_allclose(moment, [0.25 + 0.75j])
+
     def test_from_distribution_sampling_1d(self):
         n_particles = np.int64(5)
         vm = VonMisesDistribution(array(0.2), array(1.5))

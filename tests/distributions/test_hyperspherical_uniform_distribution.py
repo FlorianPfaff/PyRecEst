@@ -91,7 +91,10 @@ class HypersphericalUniformDistributionTest(unittest.TestCase):
         """The full-sphere uniform distribution has no mean direction."""
         hud = HypersphericalUniformDistribution(1)
 
-        with self.assertRaisesRegex(ValueError, "Mean direction is undefined"):
+        with (
+            self.assertWarnsRegex(UserWarning, "Mean direction is undefined"),
+            self.assertRaisesRegex(ValueError, "Mean direction is undefined"),
+        ):
             hud.mean_direction_numerical()
 
     def test_ln_pdf(self):

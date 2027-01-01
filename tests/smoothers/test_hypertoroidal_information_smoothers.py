@@ -1,4 +1,5 @@
 import unittest
+import warnings
 
 import numpy as np
 import numpy.testing as npt
@@ -44,7 +45,7 @@ def _cosine_identity_hfd(amplitude, phase, n_coefficients=N_COEFFICIENTS):
 
 def _cosine_sqrt_hfd(amplitude, phase, n_coefficients=N_COEFFICIENTS):
     return HypertoroidalFourierDistribution.from_function(
-        lambda x: 1.0 + amplitude * np.cos(x - phase),
+        lambda x: (1.0 + amplitude * np.cos(x - phase)) / (2.0 * np.pi),
         (n_coefficients,),
         "sqrt",
     )
@@ -145,7 +146,8 @@ class TestHypertoroidalFourierSmoother(unittest.TestCase):
 
 def _grid_likelihood(amplitude, phase, n_grid_points=21):
     return HypertoroidalGridDistribution.from_function(
-        lambda xs: 1.0 + amplitude * pyrecest.backend.cos(xs[:, 0] - phase),
+        lambda xs: (1.0 + amplitude * pyrecest.backend.cos(xs[:, 0] - phase))
+        / (2.0 * np.pi),
         n_grid_points,
         grid_type="cartesian_prod",
     )
@@ -153,7 +155,7 @@ def _grid_likelihood(amplitude, phase, n_grid_points=21):
 
 def _uniform_grid_distribution(n_grid_points=21):
     return HypertoroidalGridDistribution.from_function(
-        lambda xs: np.ones(xs.shape[0]),
+        lambda xs: pyrecest.backend.ones(xs.shape[0]) / (2.0 * np.pi),
         n_grid_points,
         grid_type="cartesian_prod",
     )
@@ -188,14 +190,18 @@ class TestHypertoroidalGridSmoother(unittest.TestCase):
         for likelihood in likelihoods:
             expected = expected.multiply(likelihood)
 
-        smoothed, backward_messages = HypertoroidalGridSmoother().smooth(
-            filtered,
-            likelihoods,
-            _identity_grid_transition(filtered[0]),
-        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", UserWarning)
+            smoothed, backward_messages = HypertoroidalGridSmoother().smooth(
+                filtered,
+                likelihoods,
+                _identity_grid_transition(filtered[0]),
+            )
 
         self.assertEqual(len(smoothed), len(likelihoods))
         self.assertEqual(len(backward_messages), len(likelihoods))
+        for message in backward_messages:
+            self.assertAlmostEqual(float(message.integrate()), 1.0)
         for smoothed_state in smoothed:
             npt.assert_allclose(
                 smoothed_state.grid_values, expected.grid_values, rtol=1e-12, atol=1e-12

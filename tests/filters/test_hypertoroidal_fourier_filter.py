@@ -166,15 +166,15 @@ class TestHypertoroidalFourierFilter(unittest.TestCase):
     )
     def test_predict_identity_1d_sqrt(self):
         """1-D predict_identity (sqrt): posterior is still normalized."""
-        f = HypertoroidalFourierFilter((11,), "sqrt")
+        f = HypertoroidalFourierFilter((21,), "sqrt")
         wn = WrappedNormalDistribution(array(1.0), array(0.5))
         hfd_prior = HypertoroidalFourierDistribution.from_distribution(
-            wn, (11,), "sqrt"
+            wn, (21,), "sqrt"
         )
         f.filter_state = hfd_prior
         noise = WrappedNormalDistribution(array(0.0), array(0.3))
         noise_hfd = HypertoroidalFourierDistribution.from_distribution(
-            noise, (11,), "sqrt"
+            noise, (21,), "sqrt"
         )
         f.predict_identity(noise_hfd)
         self.assertIsInstance(f.filter_state, HypertoroidalFourierDistribution)
@@ -187,15 +187,15 @@ class TestHypertoroidalFourierFilter(unittest.TestCase):
     )
     def test_predict_identity_1d_identity(self):
         """1-D predict_identity (identity): posterior is still normalized."""
-        f = HypertoroidalFourierFilter((11,), "identity")
+        f = HypertoroidalFourierFilter((21,), "identity")
         wn = WrappedNormalDistribution(array(1.0), array(0.5))
         hfd_prior = HypertoroidalFourierDistribution.from_distribution(
-            wn, (11,), "identity"
+            wn, (21,), "identity"
         )
         f.filter_state = hfd_prior
         noise = WrappedNormalDistribution(array(0.0), array(0.3))
         noise_hfd = HypertoroidalFourierDistribution.from_distribution(
-            noise, (11,), "identity"
+            noise, (21,), "identity"
         )
         f.predict_identity(noise_hfd)
         self.assertIsInstance(f.filter_state, HypertoroidalFourierDistribution)

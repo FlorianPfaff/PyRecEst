@@ -16,6 +16,7 @@ from pyrecest.backend import (
     mean,
     pi,
     sin,
+    transpose,
     zeros,
 )
 from pyrecest.numerics import assert_covariance_matrix
@@ -321,7 +322,9 @@ class GGIWTracker(
         except (np.linalg.LinAlgError, RuntimeError, ValueError):
             return float("-inf")
         log_determinant = 2.0 * log(diagonal(cholesky_factor)).sum()
-        mahalanobis_distance = innovation.T @ linalg.solve(covariance, innovation)
+        mahalanobis_distance = transpose(innovation) @ linalg.solve(
+            covariance, innovation
+        )
         return -0.5 * (
             innovation.shape[0] * log(array(2.0 * pi))
             + log_determinant

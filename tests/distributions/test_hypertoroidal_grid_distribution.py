@@ -22,7 +22,7 @@ class HypertoroidalGridDistributionTest(unittest.TestCase):
     def test_get_grid(self):
         grid = array([[1.0, 2.0, 3.0, 4.0], [1.0, 2.0, 3.0, 4.0]]).T
         hgd = HypertoroidalGridDistribution(
-            array([[1.0, 1.0], [1.0, 1.09]]) / ((2.0 * pi) ** 2), grid=grid
+            array([[1.0, 1.0], [0.91, 1.09]]) / ((2.0 * pi) ** 2), grid=grid
         )
         npt.assert_allclose(hgd.get_grid(), grid)
         npt.assert_allclose(hgd.get_grid().shape, (4, 2))
@@ -164,10 +164,10 @@ class HypertoroidalGridDistributionTest(unittest.TestCase):
         )
 
         valid = HypertoroidalGridDistribution.from_distribution(
-            dist, (np.int64(3), np.int64(4))
+            dist, (np.int64(9), np.int64(10))
         )
 
-        self.assertEqual(valid.grid_values.shape, (3, 4))
+        self.assertEqual(valid.grid_values.shape, (9, 10))
 
         invalid_resolutions = (
             True,
@@ -214,7 +214,7 @@ class HypertoroidalGridDistributionTest(unittest.TestCase):
 
     def test_from_function_accepts_scalar_resolution(self):
         hgd = HypertoroidalGridDistribution.from_function(
-            lambda xs: 1.0 + 0.0 * xs[:, 0],
+            lambda xs: 1.0 / (2 * pi) + 0.0 * xs[:, 0],
             4,
             "cartesian_prod",
         )

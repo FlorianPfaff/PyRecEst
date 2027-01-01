@@ -1,9 +1,11 @@
 import numpy as np
 import numpy.testing as npt
 import pytest
+
 from pyrecest.backend import copy as backend_copy
 from pyrecest.distributions import GaussianDistribution
 from pyrecest.filters import InteractingMultipleModelFilter
+from tests.filters._backend_warnings import warns_outside_numpy
 
 
 class _StaticGaussianFilter:
@@ -16,11 +18,15 @@ class _StaticGaussianFilter:
 
 
 def _make_imm() -> InteractingMultipleModelFilter:
-    return InteractingMultipleModelFilter(
-        [_StaticGaussianFilter(0.0), _StaticGaussianFilter(1.0)],
-        transition_matrix=np.eye(2),
-        mode_probabilities=np.array([0.4, 0.6]),
-    )
+    with warns_outside_numpy(
+        UserWarning,
+        "InteractingMultipleModelFilter is currently only tested on the numpy backend",
+    ):
+        return InteractingMultipleModelFilter(
+            [_StaticGaussianFilter(0.0), _StaticGaussianFilter(1.0)],
+            transition_matrix=np.eye(2),
+            mode_probabilities=np.array([0.4, 0.6]),
+        )
 
 
 def test_positive_infinite_log_likelihood_is_rejected_atomically():

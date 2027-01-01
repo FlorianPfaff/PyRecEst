@@ -1,4 +1,4 @@
-import warnings
+import copy
 
 import pyrecest
 import scipy
@@ -235,8 +235,12 @@ class SphericalHarmonicsDistributionComplex(AbstractSphericalHarmonicsDistributi
     def _pysh_to_coeff_mat(clm, degree):
         """Convert a pyshtools SHComplexCoeffs object to our coeff_mat."""
         coeff_mat = zeros((degree + 1, 2 * degree + 1), dtype=complex128)
-        max_n = min(clm.lmax, degree)
-        for n in range(max_n + 1):
+        for n in range(degree + 1):
+            # Only entries outside the triangular basis are unused. Higher
+            # degrees missing from the input remain zero-padded.
+            coeff_mat[n, 2 * n + 1 :] = float("NaN")
+            if n > clm.lmax:
+                continue
             for m in range(0, n + 1):
                 coeff_mat[n, n + m] = clm.coeffs[0, n, m]
             for m in range(1, n + 1):
@@ -291,17 +295,8 @@ class SphericalHarmonicsDistributionComplex(AbstractSphericalHarmonicsDistributi
         return array(grid.data.real)
 
     @staticmethod
-    def _fit_from_grid(grid_vals_real, degree, transformation):
-        """Fit SH coefficients to real-valued grid values on a DH grid.
-
-        *grid_vals_real* is a 2D array with shape matching the DH grid for
-        *degree*.  Returns a new
-        :class:`SphericalHarmonicsDistributionComplex`.
-
-        .. note::
-            ``pysh.SHGrid.from_array`` requires plain numpy arrays, so this
-            method is only supported on the ``"numpy"`` backend.
-        """
+    def _coefficients_from_grid(grid_vals_real, degree):
+        """Fit coefficients up to the requested degree on a real-valued DH grid."""
         if pyrecest.backend.__backend_name__ != "numpy":  # pylint: disable=no-member
             raise NotImplementedError(
                 "pysh.SHGrid.from_array requires the numpy backend."
@@ -312,14 +307,23 @@ class SphericalHarmonicsDistributionComplex(AbstractSphericalHarmonicsDistributi
         grid_vals_np = _np.asarray(grid_vals_real)
         grid_obj = pysh.SHGrid.from_array(grid_vals_np.astype(complex), grid="DH")
         clm = grid_obj.expand(lmax_calc=degree, normalization="ortho", csphase=-1)
-        coeff_mat = SphericalHarmonicsDistributionComplex._pysh_to_coeff_mat(
-            clm, degree
+        return SphericalHarmonicsDistributionComplex._pysh_to_coeff_mat(clm, degree)
+
+    @staticmethod
+    def _fit_from_grid(grid_vals_real, degree, transformation):
+        """Fit a distribution to a density sampled on a DH grid."""
+        coeff_mat = SphericalHarmonicsDistributionComplex._coefficients_from_grid(
+            grid_vals_real, degree
         )
-        shd = SphericalHarmonicsDistributionComplex(coeff_mat, transformation)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            shd.normalize_in_place()
-        return shd
+        return SphericalHarmonicsDistributionComplex(coeff_mat, transformation)
+
+    def _fit_product_from_grid(self, grid_vals_real):
+        """Normalize a likelihood product whose mass need not be one."""
+        result = copy.copy(self)
+        degree = self.coeff_mat.shape[0] - 1
+        result.coeff_mat = self._coefficients_from_grid(grid_vals_real, degree)
+        result.normalize_in_place(warn_unnorm=False)
+        return result
 
     # ------------------------------------------------------------------
     # Public numerical methods
@@ -369,11 +373,7 @@ class SphericalHarmonicsDistributionComplex(AbstractSphericalHarmonicsDistributi
                 factor = sqrt(4.0 * pi / (2 * n + 1)) * other.coeff_mat[n, n]
                 for m in range(-n, n + 1):
                     h_lm[n, n + m] = factor * self.coeff_mat[n, n + m]
-            result = SphericalHarmonicsDistributionComplex(h_lm, "identity")
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                result.normalize_in_place()
-            return result
+            return SphericalHarmonicsDistributionComplex(h_lm, "identity")
 
         if self.transformation == "sqrt" and other.transformation == "sqrt":
             if (
@@ -395,21 +395,8 @@ class SphericalHarmonicsDistributionComplex(AbstractSphericalHarmonicsDistributi
             )
             q_grid = g_grid**2
 
-            import numpy as _np  # noqa: PLC0415
-            import pyshtools as pysh  # pylint: disable=import-error
-
-            def _grid_to_coeff(grid_vals):
-                grid_vals_np = _np.asarray(grid_vals)
-                grid_obj = pysh.SHGrid.from_array(
-                    grid_vals_np.astype(complex), grid="DH"
-                )
-                clm = grid_obj.expand(
-                    lmax_calc=degree, normalization="ortho", csphase=-1
-                )
-                return self._pysh_to_coeff_mat(clm, degree)
-
-            p_lm = _grid_to_coeff(p_grid)
-            q_lm = _grid_to_coeff(q_grid)
+            p_lm = self._coefficients_from_grid(p_grid, degree)
+            q_lm = self._coefficients_from_grid(q_grid, degree)
 
             # Convolution formula on the identity coefficients
             r_lm = zeros_like(p_lm)
@@ -446,16 +433,9 @@ class SphericalHarmonicsDistributionComplex(AbstractSphericalHarmonicsDistributi
                 "multiply: both distributions must use the same transformation"
             )
 
-        degree = self.coeff_mat.shape[0] - 1
-
         f_grid = self._eval_on_grid()
         g_grid = other._eval_on_grid()  # pylint: disable=protected-access
-
-        h_grid = f_grid * g_grid
-
-        return SphericalHarmonicsDistributionComplex._fit_from_grid(
-            h_grid, degree, self.transformation
-        )
+        return self._fit_product_from_grid(f_grid * g_grid)
 
     def rotate(self, alpha, beta, gamma):
         """Rotate the distribution by ZYZ Euler angles (in radians).

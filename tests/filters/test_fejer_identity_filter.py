@@ -1,4 +1,5 @@
 import importlib
+import warnings
 
 import numpy.testing as npt
 import pytest
@@ -51,6 +52,29 @@ def test_filter_state_assignment_does_not_alias_caller_state():
     npt.assert_allclose(filt.filter_state.coeff_mat, expected_coefficients)
 
 
+@pytest.mark.parametrize(("adaptive", "exponent"), [(True, 0.0), (False, 1.0)])
+def test_uniform_fejer_update_normalizes_the_product_without_warnings(
+    adaptive, exponent
+):
+    backend = _optional_module(PACKAGE + ".backend")
+    if backend.__backend_name__ in ("jax", "pytorch"):
+        pytest.skip("not supported on this backend")
+
+    from pyrecest.distributions import FejerHypertoroidalFourierDistribution
+    from pyrecest.filters import FejerIdentityFilter
+
+    filt = FejerIdentityFilter((11,), adaptive_reduction=adaptive)
+    prior = filt.filter_state
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        filt.update_identity(prior, backend.array([0.0]))
+    npt.assert_allclose(filt.filter_state.coeff_mat, prior.coeff_mat, atol=1e-12)
+    assert filt.filter_state.reduction_options == prior.reduction_options
+    assert filt.filter_state.last_reduction_exponent == exponent
+    with pytest.warns(RuntimeWarning, match="Normalization:notNormalized"):
+        FejerHypertoroidalFourierDistribution(prior.coeff_mat * 2.0)
+
+
 @pytest.mark.parametrize(
     ("keyword", "value"),
     [
@@ -78,12 +102,15 @@ def test_predict_and_update_identity_1d_are_normalized():
     from pyrecest.filters import FejerIdentityFilter
 
     wrapped_normal = distributions.WrappedNormalDistribution
-    filt = FejerIdentityFilter((15,))
-    filt.filter_state = wrapped_normal(backend.array(1.0), backend.array(0.4))
-    filt.predict_identity(wrapped_normal(backend.array(0.0), backend.array(0.2)))
-    filt.update_identity(
-        wrapped_normal(backend.array(0.0), backend.array(0.7)), backend.array([1.3])
-    )
+    filt = FejerIdentityFilter((31,))
+    with pytest.warns(RuntimeWarning, match="setState:nonFourier"):
+        filt.filter_state = wrapped_normal(backend.array(1.0), backend.array(0.4))
+    with pytest.warns(RuntimeWarning, match="predict_identity:automaticConversion"):
+        filt.predict_identity(wrapped_normal(backend.array(0.0), backend.array(0.2)))
+    with pytest.warns(RuntimeWarning, match="update_identity:automaticConversion"):
+        filt.update_identity(
+            wrapped_normal(backend.array(0.0), backend.array(0.7)), backend.array([1.3])
+        )
 
     xs = backend.linspace(0.0, 2.0 * backend.pi, 256, endpoint=False)
     integral = float(filt.filter_state.pdf(xs).sum()) * float(2.0 * backend.pi / 256)

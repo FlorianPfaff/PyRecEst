@@ -6,10 +6,7 @@ import numpy.testing as npt
 import pyrecest.distributions.cart_prod.hypercylindrical_state_space_subdivision_distribution as hsssd_module
 from pyrecest.backend import __backend_name__ as backend_name
 from pyrecest.backend import all as backend_all
-from pyrecest.backend import (
-    array,
-    squeeze,
-)
+from pyrecest.backend import array
 from pyrecest.distributions.cart_prod.custom_hypercylindrical_distribution import (
     CustomHypercylindricalDistribution,
 )
@@ -258,22 +255,22 @@ class HypercylindricalStateSpaceSubdivisionDistributionTest(unittest.TestCase):
         reason="Not supported on this backend",
     )
     def test_pdf_integrates_to_one(self):
-        """Coarse check that the pdf integrates close to 1."""
-        from scipy.integrate import dblquad
+        """Integrate the piecewise-constant angular density and its linear conditionals."""
+        from scipy.integrate import quad
 
         hcrbd = HypercylindricalStateSpaceSubdivisionDistribution.from_function(
             self.fun, self.n, 1, 1
         )
-        integral, _ = dblquad(
-            lambda y, x: float(squeeze(hcrbd.pdf(array([[x, y]])))),
-            0,
-            2 * pi,
-            -4,
-            6,
-            epsabs=1e-2,
-            epsrel=1e-2,
-        )
-        npt.assert_allclose(integral, 1.0, atol=0.05)
+        # Each angular cell has width 2*pi/n and a constant density in the
+        # angular coordinate. Sum those cells exactly before integrating in y.
+        angles = hcrbd.gd.get_grid().reshape(-1)
+
+        def marginal(y):
+            points = np.column_stack((angles, np.full_like(angles, y)))
+            return 2 * pi * np.mean(hcrbd.pdf(points))
+
+        integral, _ = quad(marginal, -4, 6)
+        npt.assert_allclose(integral, 1.0, atol=1e-8)
 
 
 if __name__ == "__main__":

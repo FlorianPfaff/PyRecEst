@@ -15,10 +15,11 @@ class AbstractMixtureSubnormalWeightsTest(unittest.TestCase):
         component = ToroidalWrappedNormalDistribution(array([1.0, 0.0]), eye(2))
         tiny_weight = np.finfo(np.float64).tiny / 1024.0
 
-        mixture = HypertoroidalMixture(
-            [component, component.shift(array([1.0, 1.0]))],
-            array([2.0 * tiny_weight, tiny_weight], dtype=float64),
-        )
+        with self.assertWarnsRegex(UserWarning, "Weights of mixture do not sum to one"):
+            mixture = HypertoroidalMixture(
+                [component, component.shift(array([1.0, 1.0]))],
+                array([2.0 * tiny_weight, tiny_weight], dtype=float64),
+            )
 
         self.assertEqual(len(mixture.dists), 2)
         self.assertTrue(

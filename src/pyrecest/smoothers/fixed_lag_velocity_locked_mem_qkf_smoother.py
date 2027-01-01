@@ -284,7 +284,7 @@ class FixedLagVelocityLockedMEMQKFSmoother(AbstractSmoother):
         jacobian_entries[vy_index] = velocity_x / speed_squared
         heading_jacobian = array(jacobian_entries)
         orientation_variance = (
-            heading_jacobian @ covariance @ heading_jacobian.T + state.sideslip_variance
+            heading_jacobian @ covariance @ heading_jacobian + state.sideslip_variance
         )
         orientation_variance = maximum(
             orientation_variance, state.minimum_orientation_variance
