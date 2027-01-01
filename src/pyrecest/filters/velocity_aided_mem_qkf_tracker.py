@@ -169,7 +169,7 @@ class VelocityAidedMEMQKFTracker(MEMQKFTracker):
         jacobian_entries[velocity_y_index] = velocity_x / speed_squared
         heading_jacobian = array(jacobian_entries)
         heading_variance = (
-            heading_jacobian @ covariance @ heading_jacobian.T
+            heading_jacobian @ covariance @ heading_jacobian
             + self.heading_noise_variance
         )
         heading_variance = maximum(heading_variance, self.minimum_heading_variance)

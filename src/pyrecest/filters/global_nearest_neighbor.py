@@ -328,7 +328,7 @@ class GlobalNearestNeighbor(AbstractNearestNeighborTracker):
                     )
                 for i in range(n_targets):
                     dists[i, :] = cdist(
-                        (measurement_matrix @ all_means_prior[:, i]).T[None],
+                        (measurement_matrix @ all_means_prior[:, i])[None, :],
                         measurements.T,
                         "mahalanobis",
                         VI=linalg.inv(all_mats_mahalanobis[:, :, i]),
@@ -344,8 +344,8 @@ class GlobalNearestNeighbor(AbstractNearestNeighborTracker):
                         )
                         dists[i, j] = squeeze(
                             cdist(
-                                (measurement_matrix @ all_means_prior[:, i]).T[None],
-                                measurements[:, j].T[None],
+                                (measurement_matrix @ all_means_prior[:, i])[None, :],
+                                measurements[:, j][None, :],
                                 "mahalanobis",
                                 VI=linalg.inv(curr_cov_mahalanobis),
                             )
