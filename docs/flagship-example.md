@@ -17,12 +17,12 @@ squares mark returns assigned to A and B respectively. White points are
 unassigned. Step back to scan 14 to see how a missed detection changes
 the next decision. Turn off **Auto zoom** to keep a fixed scale.
 
-| Scene | What changes |
-|---|---|
-| Clutter and a missed detection | A disappears at scan 14. A false cloud arrives in scans 7, 14 and 23. |
-| Clean crossing | A stays visible and the false clouds are removed. The other target returns stay the same. |
-| Identical shapes | Both objects have the same size and orientation at every scan. |
-| Higher sensor noise | The standard deviation of each coordinate rises from 0.08 m to 0.28 m. |
+| Scene                          | What changes                                                                              |
+|--------------------------------|-------------------------------------------------------------------------------------------|
+| Clutter and a missed detection | A disappears at scan 14. A false cloud arrives in scans 7, 14 and 23.                     |
+| Clean crossing                 | A stays visible and the false clouds are removed. The other target returns stay the same. |
+| Identical shapes               | Both objects have the same size and orientation at every scan.                            |
+| Higher sensor noise            | The standard deviation of each coordinate rises from 0.08 m to 0.28 m.                    |
 
 With seed 42 in the first scene, matching by center assigns each track
 the other object's cloud at scan 15. Adding shape resolves that ambiguity.
