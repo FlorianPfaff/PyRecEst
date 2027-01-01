@@ -259,6 +259,6 @@ class SphericalHarmonicsFilter(AbstractFilter, HypersphericalFilterMixin):
                 f"Unsupported transformation: '{self._filter_state.transformation}'"
             )
 
-        self._filter_state = SphericalHarmonicsDistributionComplex._fit_from_grid(  # pylint: disable=protected-access
-            fval_new, degree, self._filter_state.transformation
+        self._filter_state = self._filter_state._fit_product_from_grid(  # pylint: disable=protected-access
+            fval_new
         )

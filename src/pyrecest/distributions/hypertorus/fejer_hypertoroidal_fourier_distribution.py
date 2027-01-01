@@ -298,9 +298,12 @@ class FejerHypertoroidalFourierDistribution(HypertoroidalFourierDistribution):
                 conv = retry_conv
                 self.last_used_prior_smoothing_fallback = True
         coeff = self._reduce_coefficients(conv, n_coefficients)
-        return self._new_with_same_reduction(
-            coeff, reduction_exponent=self.last_reduction_exponent
-        )
+        # A likelihood product has arbitrary mass before the Bayesian update.
+        # Preserve the reduction settings and diagnostics from this operation.
+        result = copy.copy(self)
+        result.coeff_mat = coeff
+        result.normalize_in_place(warn_unnorm=False)
+        return result
 
     def convolve(self, f2: HypertoroidalFourierDistribution, n_coefficients=None):
         """Topology-aware convolution for additive noise in identity form.

@@ -78,7 +78,7 @@ class TestToroidalFourierDistributionConstructor(unittest.TestCase):
         twn = ToroidalWrappedNormalDistribution(
             array([0.5, 1.5]), diag(array([0.2, 0.4]))
         )
-        tfd = ToroidalFourierDistribution.from_distribution(twn, (9, 9), "sqrt")
+        tfd = ToroidalFourierDistribution.from_distribution(twn, (21, 21), "sqrt")
         self.assertIsInstance(tfd, ToroidalFourierDistribution)
         self.assertIsInstance(tfd, HypertoroidalFourierDistribution)
 

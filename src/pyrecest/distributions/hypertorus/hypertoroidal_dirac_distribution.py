@@ -26,7 +26,6 @@ from pyrecest.backend import (
     real,
     reshape,
     sum,
-    tile,
 )
 
 from ..abstract_dirac_distribution import AbstractDiracDistribution
@@ -168,7 +167,8 @@ class HypertoroidalDiracDistribution(
         :return: Trigonometric moment
         """
         n = _validate_moment_order(n)
-        return sum(exp(1j * n * self.d.T) * tile(self.w, (self.dim, 1)), axis=1)
+        angles = reshape(self.d, (-1, self.dim))
+        return sum(exp(1j * n * angles) * self.w[:, None], axis=0)
 
     def apply_function(self, f: Callable, function_is_vectorized: bool = True):
         dist = super().apply_function(f, function_is_vectorized)

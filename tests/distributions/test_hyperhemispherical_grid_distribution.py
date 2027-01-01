@@ -41,8 +41,8 @@ class HyperhemisphericalGridDistributionTest(unittest.TestCase):
 
     def test_to_full_sphere_rejects_unsupported_method(self):
         dist = HyperhemisphericalGridDistribution(
-            array([[0.0, 0.0, 1.0]]),
-            array([1.0]),
+            array([[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]]),
+            array([1.0, 1.0, 1.0]),
         )
 
         with self.assertRaisesRegex(ValueError, "antipodal"):

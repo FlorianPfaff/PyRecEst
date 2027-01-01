@@ -35,7 +35,7 @@ class HypercylindricalSubdivisionFactorySubclassTest(unittest.TestCase):
 
     def test_inherited_from_function_preserves_subclass(self):
         converted = _HypercylindricalSubdivisionSubclass.from_function(
-            self.density, 5, 1, 1
+            self.density, 20, 1, 1
         )
 
         self.assertIs(type(converted), _HypercylindricalSubdivisionSubclass)
@@ -44,7 +44,7 @@ class HypercylindricalSubdivisionFactorySubclassTest(unittest.TestCase):
         converted = convert_distribution(
             self.source,
             _HypercylindricalSubdivisionSubclass,
-            no_of_grid_points=5,
+            no_of_grid_points=20,
         )
 
         self.assertIs(type(converted), _HypercylindricalSubdivisionSubclass)

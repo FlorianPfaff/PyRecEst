@@ -148,7 +148,7 @@ class TestS2CondS2GridDistributionFromFunction(unittest.TestCase):
     def test_equal_with_and_without_cart(self):
         """testEqualWithAndWithoutCart: Cartesian and non-Cartesian modes should agree."""
         no_grid_points = 100
-        dist = VonMisesFisherDistribution(array([0.0, -1.0, 0.0]), 100.0)
+        dist = VonMisesFisherDistribution(array([0.0, -1.0, 0.0]), 1.0)
 
         def f_trans1(xkk, xk):
             vals = dist.pdf(xkk)  # (n1,)

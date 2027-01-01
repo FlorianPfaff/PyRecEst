@@ -187,7 +187,8 @@ class AbstractMixture(AbstractDistributionType):
             raise ValueError("At least one mixture weight must be nonzero")
 
         try:
-            weight_sum = sum(weights)
+            with np.errstate(over="raise"):
+                weight_sum = sum(weights)
         except FloatingPointError:
             weight_sum = None
         if (

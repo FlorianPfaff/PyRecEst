@@ -44,6 +44,32 @@ def test_numpy_quadratic_assignment_still_accepts_options_dict():
     assert sorted(assignment) == [0, 1, 2]
 
 
+def test_randomized_assignment_leaves_global_rng_and_options_untouched():
+    adjacency, permuted = _problem_matrices()
+    options = {"P0": "randomized"}
+    state = np.random.get_state()
+
+    numpy_backend.linalg.quadratic_assignment(adjacency, permuted, options=options)
+
+    np.testing.assert_equal(np.random.get_state(), state)
+    assert options == {"P0": "randomized"}
+
+
+def test_randomized_assignment_uses_supplied_generator_or_seed():
+    adjacency, permuted = _problem_matrices()
+    rng = np.random.default_rng(42)
+    options = {"rng": 42, "P0": "randomized"}
+
+    from_seed = numpy_backend.linalg.quadratic_assignment(adjacency, permuted, options)
+    from_rng = numpy_backend.linalg.quadratic_assignment(
+        adjacency, permuted, {**options, "rng": rng}
+    )
+
+    assert from_seed == from_rng
+    assert options["rng"] == 42
+    assert rng.bit_generator.state != np.random.default_rng(42).bit_generator.state
+
+
 def test_pytorch_quadratic_assignment_accepts_default_options():
     if pytorch_backend is None:
         return

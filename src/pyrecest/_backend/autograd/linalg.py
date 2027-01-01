@@ -20,7 +20,6 @@ from autograd.numpy.linalg import (
 )
 from autograd.scipy.linalg import expm
 from scipy.linalg import block_diag
-from scipy.optimize import quadratic_assignment as _quadratic_assignment
 
 from .._shared_numpy.linalg import (
     fractional_matrix_power,
@@ -30,6 +29,7 @@ from .._shared_numpy.linalg import logm as _logm
 from .._shared_numpy.linalg import (
     polar,
     qr,
+    quadratic_assignment,
     solve,
     solve_sylvester,
     sqrtm,
@@ -63,7 +63,3 @@ logm = _primitive(_logm)
 
 _logm_vjp = _functools.partial(_adjoint, fn=logm)
 _defvjp(logm, _logm_vjp)
-
-
-def quadratic_assignment(a, b, options=None):
-    return list(_quadratic_assignment(a, b, options=options).col_ind)

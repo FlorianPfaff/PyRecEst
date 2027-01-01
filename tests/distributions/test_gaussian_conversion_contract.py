@@ -16,7 +16,7 @@ class GaussianConversionContractTest(unittest.TestCase):
 
         with self.assertRaisesRegex(
             ConversionError,
-            "requires the source distribution to expose mean\(\) and covariance\(\)",
+            r"requires the source distribution to expose mean\(\) and covariance\(\)",
         ):
             convert_distribution(distribution, GaussianDistribution)
 

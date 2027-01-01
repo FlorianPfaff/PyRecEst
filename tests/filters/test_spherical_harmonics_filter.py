@@ -1,4 +1,5 @@
 import unittest
+import warnings
 
 import numpy as np
 import numpy.testing as npt
@@ -20,12 +21,6 @@ _skip_non_numpy = unittest.skipIf(
 
 
 class SphericalHarmonicsFilterTest(unittest.TestCase):
-    @staticmethod
-    def _make_shd(degree, transformation="identity"):
-        coeff_mat = np.zeros((degree + 1, 2 * degree + 1), dtype=complex)
-        coeff_mat[0, 0] = 1.0
-        return SphericalHarmonicsDistributionComplex(coeff_mat, transformation)
-
     @_skip_non_numpy
     def test_filter_state_rejects_invalid_type(self):
         sh_filter = SphericalHarmonicsFilter(1)
@@ -50,7 +45,7 @@ class SphericalHarmonicsFilterTest(unittest.TestCase):
     @_skip_non_numpy
     def test_predict_identity_rejects_sqrt_identity_degree_mismatch(self):
         sh_filter = SphericalHarmonicsFilter(2, "sqrt")
-        sys_noise = self._make_shd(3, "identity")
+        sys_noise = SphericalHarmonicsFilter(3, "identity").filter_state
 
         with self.assertRaisesRegex(ValueError, "2 \\* state_degree"):
             sh_filter.predict_identity(sys_noise)
@@ -93,13 +88,33 @@ class SphericalHarmonicsFilterTest(unittest.TestCase):
             vmf_filter.update_identity(vmf2, array([1.0, 0.0, 0.0]))
 
             shd_filter.set_state(shd1)
-            shd_filter.update_identity(shd2, array([1.0, 0.0, 0.0]))
+            with self.assertWarnsRegex(
+                UserWarning, "SphericalHarmonicsFilter:rotationRequired"
+            ):
+                shd_filter.update_identity(shd2, array([1.0, 0.0, 0.0]))
 
             npt.assert_allclose(
                 vmf_filter.get_estimate_mean(),
                 shd_filter.get_estimate_mean(),
                 atol=1e-10,
             )
+
+    @_skip_non_numpy
+    def test_constant_likelihoods_preserve_uniform_state_without_warnings(self):
+        for transformation in ("identity", "sqrt"):
+            with self.subTest(transformation=transformation), warnings.catch_warnings():
+                warnings.simplefilter("error", UserWarning)
+                sh_filter = SphericalHarmonicsFilter(2, transformation)
+                prior = sh_filter.filter_state
+                sh_filter.update_identity(prior, array([0.0, 0.0, 1.0]))
+                sh_filter.update_nonlinear(lambda z, pts: np.full(pts.shape[1], z), 0.1)
+                npt.assert_allclose(
+                    sh_filter.filter_state.coeff_mat, prior.coeff_mat, atol=1e-12
+                )
+                with self.assertRaisesRegex(ValueError, "Normalization:almostZero"):
+                    sh_filter.update_nonlinear(
+                        lambda z, pts: np.zeros(pts.shape[1]), 0.0
+                    )
 
     @_skip_non_numpy
     def test_update_using_likelihood(self):

@@ -77,7 +77,7 @@ class TestStateSpaceSubdivisionGaussianDistribution(unittest.TestCase):
             rbd.multiply(other_count)
 
         gd_shifted = HypertoroidalGridDistribution(
-            array([1.0, 1.0]),
+            array([1.0, 1.0]) / (2 * pi),
             grid_type="custom",
             grid=array([[0.1], [pi + 0.1]]),
         )

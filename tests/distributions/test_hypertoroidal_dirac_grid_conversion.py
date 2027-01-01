@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+import warnings
 
 import numpy as np
 import numpy.testing as npt
@@ -41,7 +42,9 @@ def test_from_distribution_stabilizes_extreme_finite_grid_values() -> None:
     maximum = np.finfo(float).max
     distribution = _GridBackedHypertoroidalDistribution([maximum, maximum / 2.0])
 
-    converted = HypertoroidalDiracDistribution.from_distribution(distribution)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        converted = HypertoroidalDiracDistribution.from_distribution(distribution)
 
     npt.assert_allclose(
         np.asarray(converted.w),

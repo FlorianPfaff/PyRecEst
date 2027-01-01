@@ -15,7 +15,7 @@ def test_remove_link_rejects_fractional_occurrence_index() -> None:
     )
 
     with pytest.raises(
-        ValueError, match="metadata\['occurrence_index'\] must be an integer"
+        ValueError, match=r"metadata\['occurrence_index'\] must be an integer"
     ):
         apply_track_edit([[1, 2], [1, 2]], edit)
 
@@ -35,7 +35,7 @@ def test_swap_link_rejects_boolean_removed_observation() -> None:
 
     with pytest.raises(
         ValueError,
-        match="metadata\['remove_source_observation'\] must be a non-negative integer",
+        match=r"metadata\['remove_source_observation'\] must be a non-negative integer",
     ):
         apply_track_edit([[1, 2]], edit)
 
@@ -48,6 +48,6 @@ def test_merge_tracks_rejects_text_other_track_index() -> None:
     )
 
     with pytest.raises(
-        ValueError, match="metadata\['other_track_index'\] must be an integer"
+        ValueError, match=r"metadata\['other_track_index'\] must be an integer"
     ):
         apply_track_edit([[1, None], [None, 2]], edit)

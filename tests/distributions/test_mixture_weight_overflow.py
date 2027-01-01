@@ -21,8 +21,8 @@ class MixtureWeightOverflowTest(unittest.TestCase):
             GaussianDistribution(array([1.0]), array([[1.0]])),
         ]
 
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
+        with self.assertWarnsRegex(UserWarning, "Weights of mixture do not sum to one"):
+            warnings.simplefilter("error", RuntimeWarning)
             mixture = GaussianMixture(
                 components,
                 array([max_weight, max_weight / 2.0]),

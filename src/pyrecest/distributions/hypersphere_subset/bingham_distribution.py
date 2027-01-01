@@ -11,6 +11,7 @@ from pyrecest.backend import (
     diag,
     exp,
     eye,
+    is_floating,
     isfinite,
     linalg,
     max,
@@ -20,7 +21,7 @@ from pyrecest.backend import (
 )
 from scipy.integrate import quad_vec
 from scipy.optimize import fsolve
-from scipy.special import iv
+from scipy.special import i0e, i1e
 
 from .abstract_hyperspherical_distribution import AbstractHypersphericalDistribution
 
@@ -70,14 +71,27 @@ def _as_python_bool(value) -> bool:
     return bool(value)
 
 
+def _check_moment_dimension(n):
+    if n not in (2, 3, 4):
+        raise NotImplementedError(
+            "Bingham normalizer derivatives are implemented for ambient "
+            "dimensions 2, 3, and 4."
+        )
+
+
 @lru_cache(maxsize=4096)
 def _calculate_F_and_dF_cached(Z_key):
+    _check_moment_dimension(len(Z_key))
     Z = _np.asarray(Z_key, dtype=float)
+    # Scaled Bessel functions absorb exp(-abs(t)). Restoring exp(abs(t))
+    # in the exponent replaces each pair's mean by its maximum, avoiding
+    # products of zero and infinity for highly concentrated distributions.
+    z01 = _np.maximum(Z[0], Z[1])
     if Z.shape[0] == 2:
-        exp_factor = _np.exp((Z[0] + Z[1]) / 2)
+        exp_factor = _np.exp(z01)
         bessel_arg = (Z[0] - Z[1]) / 2
-        bessel_0 = iv(0, bessel_arg)
-        bessel_1 = iv(1, bessel_arg)
+        bessel_0 = i0e(bessel_arg)
+        bessel_1 = i1e(bessel_arg)
         shared_factor = 2 * _np.pi * exp_factor
         F = shared_factor * bessel_0
         dF = _np.array(
@@ -100,9 +114,9 @@ def _calculate_F_and_dF_cached(Z_key):
             u_squared = u * u
             u_comp = 1 - u_squared
             t01 = 0.5 * (Z[0] - Z[1]) * u_comp
-            b01_0 = iv(0, t01)
-            b01_1 = iv(1, t01)
-            exp_factor = _np.exp(Z[2] * u_squared + 0.5 * (Z[0] + Z[1]) * u_comp)
+            b01_0 = i0e(t01)
+            b01_1 = i1e(t01)
+            exp_factor = _np.exp(Z[2] * u_squared + z01 * u_comp)
 
             return _np.array(
                 [
@@ -113,26 +127,30 @@ def _calculate_F_and_dF_cached(Z_key):
                 ]
             )
 
-        values, _ = quad_vec(integrand, -1, 1)
+        # Adaptive quadrature can miss a narrow peak entirely. Split off
+        # the region within 32 log units of the peak of the exponential.
+        gap = Z[2] - z01
+        points = None
+        if _np.abs(gap) > 64:
+            width = 32 / _np.abs(gap)
+            p = _np.sqrt(1 - width if gap > 0 else width)
+            points = [-p, p]
+        values, _ = quad_vec(integrand, -1, 1, points=points)
         values = _np.asarray(values, dtype=float)
         return float(values[0]), tuple(float(value) for value in values[1:])
 
-    if Z.shape[0] != 4:
-        raise NotImplementedError(
-            "Bingham normalizer derivatives are implemented for ambient "
-            "dimensions 2, 3, and 4."
-        )
+    z23 = _np.maximum(Z[2], Z[3])
 
     def integrand_4d(u):
         u_comp = 1 - u
         t01 = 0.5 * (Z[0] - Z[1]) * u
         t23 = 0.5 * (Z[2] - Z[3]) * u_comp
-        b01_0 = iv(0, t01)
-        b01_1 = iv(1, t01)
-        b23_0 = iv(0, t23)
-        b23_1 = iv(1, t23)
+        b01_0 = i0e(t01)
+        b01_1 = i1e(t01)
+        b23_0 = i0e(t23)
+        b23_1 = i1e(t23)
         base = b01_0 * b23_0
-        exp_factor = _np.exp(0.5 * (Z[0] + Z[1]) * u + 0.5 * (Z[2] + Z[3]) * u_comp)
+        exp_factor = _np.exp(z01 * u + z23 * u_comp)
         dF = _np.array(
             [
                 exp_factor * 0.5 * u * (b01_1 * b23_0 + base),
@@ -143,7 +161,13 @@ def _calculate_F_and_dF_cached(Z_key):
         )
         return _np.concatenate((_np.array([exp_factor * base]), dF))
 
-    values, _ = quad_vec(integrand_4d, 0, 1)
+    # Here the exponent is linear in u, so the peak is at one endpoint.
+    gap = z23 - z01
+    points = None
+    if _np.abs(gap) > 64:
+        width = 32 / _np.abs(gap)
+        points = [width if gap > 0 else 1 - width]
+    values, _ = quad_vec(integrand_4d, 0, 1, points=points)
     values = 2 * _np.pi**2 * _np.asarray(values, dtype=float)
     return float(values[0]), tuple(float(value) for value in values[1:])
 
@@ -285,7 +309,9 @@ class BinghamDistribution(AbstractHypersphericalDistribution):
         return self._dF
 
     def calculate_dF(self):
-        return array(_calculate_dF_cached(_cache_key(self.Z)))
+        # Moment reconstruction multiplies these weights by the basis matrix.
+        dtype = self.M.dtype if is_floating(self.M) else float
+        return array(_calculate_dF_cached(_cache_key(self.Z)), dtype=dtype)
 
     def sample_kent(self, n):
         raise NotImplementedError("Not yet implemented.")
@@ -400,9 +426,23 @@ class BinghamDistribution(AbstractHypersphericalDistribution):
 
         Returns:
             BinghamDistribution: fitted distribution
+
+        Raises:
+            ValueError: If the input is not a finite square matrix.
+            RuntimeError: If the solver cannot reproduce the target moments.
         """
+        if len(S.shape) != 2 or S.shape[0] != S.shape[1]:
+            raise ValueError("The scatter matrix must be square.")
         n = S.shape[0]
-        S_np = _np.asarray(_as_numpy_vector(S), dtype=float).reshape(n, n)
+        _check_moment_dimension(n)
+        S_np = _as_numpy_vector(S).reshape(n, n)
+        if not _np.all(_np.isfinite(S_np)):
+            raise ValueError("The scatter matrix must be finite.")
+        # Scale before symmetrizing so even a large unnormalized scatter
+        # matrix has a representable trace.
+        scale = _np.max(_np.abs(S_np))
+        if scale > 0:
+            S_np = S_np / scale
         S_np = (S_np + S_np.T) / 2
 
         # Eigendecompose S: eigenvectors sorted by ascending eigenvalue
@@ -418,31 +458,35 @@ class BinghamDistribution(AbstractHypersphericalDistribution):
         else:
             target_d = eigenvalues / ev_sum
 
+        # Repeated eigenvalues must stay paired with the same eigenvectors
+        # throughout the solve. Sorting trial parameters here would make the
+        # finite-difference Jacobian singular at symmetric solutions.
         def moment_residual(z_free):
-            Z_cand = _np.concatenate((z_free, _np.array([0.0])))
-            idx = _np.argsort(Z_cand)
-            Z_sorted = Z_cand[idx]
-            if not _np.isclose(Z_sorted[-1], 0.0):
-                return _np.ones(n - 1) * 1e6
-            try:
-                F = _calculate_F_cached(tuple(Z_sorted))
-                d = _np.asarray(_calculate_dF_cached(tuple(Z_sorted))) / F
-                d = d / d.sum()
-                return d[:-1] - target_d[:-1]
-            except (
-                AssertionError,
-                ValueError,
-                RuntimeError,
-            ):  # pylint: disable=broad-except
-                return _np.ones(n - 1) * 1e6
+            z = _np.append(z_free, 0.0)
+            z -= z.max()  # A common offset leaves the moments unchanged.
+            derivatives = _np.asarray(_calculate_dF_cached(tuple(z)))
+            total = derivatives.sum()
+            if not _np.isfinite(total) or total <= 0:
+                raise RuntimeError("Bingham moment fit failed to normalize")
+            return (derivatives / total - target_d)[:-1]
 
-        # Initial guess: scale based on target moments relative to last
-        z0 = -(target_d[-1] - target_d[:-1]) * 10.0
-        z_sol = fsolve(moment_residual, z0, full_output=False)
+        if _np.max(_np.abs(target_d - 1.0 / n)) < 1e-14:
+            return BinghamDistribution(array(_np.zeros(n)), array(M_np))
 
-        Z_out = _np.concatenate((z_sol, _np.array([0.0])))
-        idx = _np.argsort(Z_out)
-        Z_final = Z_out[idx]
-        M_final = M_np[:, idx]
+        z0 = (target_d[:-1] - target_d[-1]) * 10.0
+        z_free, info, status, message = fsolve(
+            moment_residual, z0, full_output=True, xtol=1e-11
+        )
+        # The omitted moment is fixed by the unit trace.
+        residual = info["fvec"]
+        error = _np.max(_np.abs(_np.append(residual, -residual.sum())))
+        # Near uniformity the step-size test can stall at machine precision.
+        tolerance = 1e-9 if status == 1 else 1e-14
+        if not _np.isfinite(error) or error > tolerance:
+            raise RuntimeError(
+                f"Bingham moment fit failed (maximum error {error:.3g}). {message}"
+            )
 
-        return BinghamDistribution(array(Z_final), array(M_final))
+        z = _np.append(z_free, 0.0)
+        order = _np.argsort(z)
+        return BinghamDistribution(array(z[order] - z.max()), array(M_np[:, order]))

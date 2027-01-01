@@ -184,7 +184,10 @@ class TestAbstractHypersphereSubsetDistribution(unittest.TestCase):
             size_samples = (n_samples, dimensions) if n_samples > 1 else dimensions
             upper_bounds = array([2.0 * pi] + [pi] * (dimensions - 1))
             angles = upper_bounds * random.uniform(size=size_samples)
-            cartesian_specific = squeeze(column_stack(specific_function(1, *angles.T)))
+            components = angles if angles.ndim == 1 else angles.T
+            cartesian_specific = squeeze(
+                column_stack(specific_function(1, *components))
+            )
             cartesian_given = AbstractHypersphereSubsetDistribution.hypersph_to_cart(
                 angles, mode="colatitude"
             )

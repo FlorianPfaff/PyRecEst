@@ -43,8 +43,15 @@ class HypersphericalGridFactorySubclassPreservationTest(unittest.TestCase):
 
     def test_symmetrize_preserves_builtin_spherical_subclass(self):
         dist = SphericalGridDistribution(
-            array([[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]]),
-            array([1.0, 2.0]),
+            array(
+                [
+                    [1.0, 0.0, 0.0],
+                    [0.0, 1.0, 0.0],
+                    [-1.0, 0.0, 0.0],
+                    [0.0, -1.0, 0.0],
+                ]
+            ),
+            array([1.0, 2.0, 3.0, 4.0]),
         )
 
         symmetrized = dist.symmetrize()

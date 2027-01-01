@@ -17,7 +17,6 @@ from pyrecest.backend import (
     linalg,
     log,
     ndim,
-    one_hot,
     sum,
     transpose,
     zeros,
@@ -192,23 +191,8 @@ class SO3BinghamDistribution(HyperhemisphericalBinghamDistribution):
 
     def moment_weights(self):
         """Return normalized Bingham moment weights without backend mutation."""
-        Z = array(self.distFullSphere.Z, dtype=float)
-        normalizer = self.calculate_normalization_constant(Z)
-        epsilon = 0.001
-        derivatives = []
-        for idx in range(4):
-            delta = epsilon * one_hot(idx, 4)
-            derivatives.append(
-                (
-                    self.calculate_normalization_constant(Z + delta)
-                    - self.calculate_normalization_constant(Z - delta)
-                )
-                / (2.0 * epsilon)
-            )
-
-        weights = array(derivatives, dtype=float) / normalizer
-        weights = weights / sum(weights)
-        return array(weights)
+        derivatives = self.distFullSphere.dF
+        return derivatives / sum(derivatives)
 
     def moment(self):
         """Return the quaternion scatter matrix."""

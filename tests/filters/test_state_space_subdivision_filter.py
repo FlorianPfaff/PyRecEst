@@ -4,7 +4,7 @@ import numpy.testing as npt
 import pyrecest.backend
 
 # pylint: disable=no-name-in-module,no-member
-from pyrecest.backend import array, eye, pi
+from pyrecest.backend import array, copy, eye, pi
 from pyrecest.distributions.cart_prod.state_space_subdivision_gaussian_distribution import (
     StateSpaceSubdivisionGaussianDistribution,
 )
@@ -130,7 +130,7 @@ class TestStateSpaceSubdivisionFilterPredictLinear(unittest.TestCase):
         reason="Not supported on JAX backend",
     )
     def test_predict_case3_identity_transition(self):
-        """Case 3 with an identity-like transition should preserve the mean."""
+        """Case 3 with an identity transition preserves both marginals."""
         n = 20
         mu0 = array([1.0])
 
@@ -141,30 +141,17 @@ class TestStateSpaceSubdivisionFilterPredictLinear(unittest.TestCase):
         state = StateSpaceSubdivisionGaussianDistribution(gd, gaussians)
         f = StateSpaceSubdivisionFilter(state)
 
-        # Build an identity-like transition: f(next=i | current=j) = delta(i==j)
-        # Approximate with a very narrow wrapped normal
-        def identity_transition(xa, xb):
-            # Very sharp wrapped normal centred on xa=xb
-            diff = xa[:, 0] - xb[:, 0]
-            from pyrecest.backend import (  # pylint: disable=import-outside-toplevel,no-name-in-module,no-member
-                exp,
-            )
-
-            return exp(-(diff**2) / (2 * 0.001**2)) / (0.001 * (2 * pi) ** 0.5)
-
-        td = TdCondTdGridDistribution.from_function(
-            identity_transition,
-            n,
-            fun_does_cartesian_product=False,
-            dim=2,
-        )
+        prior_grid_values = copy(gd.grid_values)
+        cell_volume = 2 * pi / n
+        td = TdCondTdGridDistribution(gd.get_grid(), eye(n) / cell_volume)
 
         f.predict_linear(transition_density=td)
 
-        # The periodic marginal should remain roughly the same (not tested in detail)
-        # The linear means should still be approximately mu0
+        npt.assert_allclose(
+            f.filter_state.gd.grid_values, prior_grid_values, atol=1e-12
+        )
         for ld in f.filter_state.linear_distributions:
-            npt.assert_allclose(ld.mu, mu0, atol=0.1)
+            npt.assert_allclose(ld.mu, mu0, atol=1e-12)
 
 
 class TestStateSpaceSubdivisionFilterUpdate(unittest.TestCase):

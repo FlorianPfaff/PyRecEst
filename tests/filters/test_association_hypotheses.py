@@ -17,20 +17,12 @@ from pyrecest.filters import (
     hypotheses_to_cost_matrix,
     linear_gaussian_association_hypotheses,
 )
+from tests.filters._backend_warnings import association_backend_warning
 
 
 class AssociationHypothesesTest(unittest.TestCase):
     def test_linear_gaussian_hypotheses_store_nis_and_log_likelihood(self):
-        tracks = [
-            KalmanFilter((array([0.0]), array([[1.0]]))),
-            KalmanFilter((array([10.0]), array([[1.0]]))),
-        ]
-        hypotheses = linear_gaussian_association_hypotheses(
-            tracks,
-            [array([0.5]), array([9.0])],
-            array([[1.0]]),
-            array([[1.0]]),
-        )
+        hypotheses = self._simple_hypotheses()
 
         self.assertEqual(len(hypotheses), 4)
         close_hypothesis = next(
@@ -204,15 +196,16 @@ class AssociationHypothesesTest(unittest.TestCase):
         tracks = [KalmanFilter((array([0.0, 0.0, 0.0]), state_covariance))]
         measurements = array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]])
 
-        hypotheses = linear_gaussian_association_hypotheses(
-            tracks, measurements, measurement_matrix, state_covariance
-        )
+        with association_backend_warning():
+            hypotheses = linear_gaussian_association_hypotheses(
+                tracks, measurements, measurement_matrix, state_covariance
+            )
 
         self.assertEqual(len(hypotheses), 2)
         self.assertEqual(hypotheses[1].measurement_index, 1)
         self.assertTrue(allclose(hypotheses[1].innovation, array([1.0, 1.0, 1.0])))
 
-        with self.assertRaises(ValueError):
+        with association_backend_warning(), self.assertRaises(ValueError):
             linear_gaussian_association_hypotheses(
                 tracks, state_covariance, measurement_matrix, state_covariance
             )
@@ -263,7 +256,8 @@ class AssociationHypothesesTest(unittest.TestCase):
             missing_cost=99.0,
         )
 
-        association = associator(tracks, [array([0.5]), array([9.0])])
+        with association_backend_warning():
+            association = associator(tracks, [array([0.5]), array([9.0])])
 
         self.assertEqual(sorted(association.matches), [(0, 0), (1, 1)])
         self.assertEqual(association.unmatched_track_indices, [])
@@ -275,12 +269,13 @@ class AssociationHypothesesTest(unittest.TestCase):
             KalmanFilter((array([0.0]), array([[1.0]]))),
             KalmanFilter((array([10.0]), array([[1.0]]))),
         ]
-        return linear_gaussian_association_hypotheses(
-            tracks,
-            [array([0.5]), array([9.0])],
-            array([[1.0]]),
-            array([[1.0]]),
-        )
+        with association_backend_warning():
+            return linear_gaussian_association_hypotheses(
+                tracks,
+                [array([0.5]), array([9.0])],
+                array([[1.0]]),
+                array([[1.0]]),
+            )
 
 
 if __name__ == "__main__":

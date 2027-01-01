@@ -31,7 +31,7 @@ class HypertoroidalFourierImaginaryCheckTest(unittest.TestCase):
             dist.pdf(array([0.0]))
 
     def test_sqrt_pdf_uses_complex_modulus_squared(self):
-        coeffs = array([0.2j, 1.0 / (2.0 * pi), 0.0])
+        coeffs = array([1.0j, 1.0, 0.0]) / (4.0 * pi) ** 0.5
         dist = HypertoroidalFourierDistribution(coeffs, transformation="sqrt")
         val = dist.value(array([0.0]))
         modulus_pdf = backend_abs(val) ** 2

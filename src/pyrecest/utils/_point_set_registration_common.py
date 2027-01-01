@@ -277,6 +277,9 @@ def evaluate_registration_costs(transform, reference, moving, association_cost):
 
 
 def _validate_max_cost(max_cost) -> float:
+    if isinstance(max_cost, (str, bytes, bytearray)):
+        raise ValueError("max_cost must be a scalar numeric value.")
+
     try:
         max_cost_array = asarray(max_cost)
     except (TypeError, ValueError, OverflowError, RuntimeError) as exc:
