@@ -5,6 +5,7 @@ import pytest
 from pyrecest.backend import array, to_numpy
 from pyrecest.distributions import BinghamDistribution, SO3BinghamDistribution
 from pyrecest.distributions.hypersphere_subset import bingham_distribution
+from scipy.special import hyp1f1
 
 
 @pytest.mark.parametrize(
@@ -29,6 +30,18 @@ def test_fit_reproduces_rotated_scatter_matrix(weights):
     target = (basis * weights) @ basis.T
     fitted = BinghamDistribution.fit_to_moment(array(3 * target))
     np.testing.assert_allclose(to_numpy(fitted.moment()), target, atol=1e-10, rtol=0)
+
+
+@pytest.mark.parametrize("area,n", [(2 * np.pi, 2), (4 * np.pi, 3), (2 * np.pi**2, 4)])
+def test_concentrated_normalizer_matches_axially_symmetric_integral(area, n):
+    # On a uniform sphere the squared distance to the final axis is
+    # Beta((n - 1) / 2, 1 / 2). Its Laplace transform gives the integral.
+    concentration = 1e6
+    z = array([-concentration] * (n - 1) + [0.0])
+    expected = area * hyp1f1((n - 1) / 2, n / 2, -concentration)
+    np.testing.assert_allclose(
+        BinghamDistribution.calculate_F(z), expected, atol=0, rtol=1e-8
+    )
 
 
 def test_large_unnormalized_scatter_has_finite_moments():

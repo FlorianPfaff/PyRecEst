@@ -15,6 +15,7 @@ from pyrecest.backend import (
     linalg,
     ndim,
     stack,
+    transpose,
 )
 from pyrecest.distributions import GaussianDistribution
 from scipy.linalg import pinv
@@ -308,7 +309,7 @@ class MultiBernoulliTracker(AbstractMultitargetTracker):
         )
         innovation = measurement - predicted_measurement
         mahalanobis_distance_squared = float(
-            innovation.T @ linalg.solve(innovation_covariance, innovation)
+            transpose(innovation) @ linalg.solve(innovation_covariance, innovation)
         )
         likelihood = float(
             GaussianDistribution(predicted_measurement, innovation_covariance).pdf(

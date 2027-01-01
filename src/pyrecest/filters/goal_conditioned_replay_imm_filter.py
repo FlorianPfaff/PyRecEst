@@ -50,6 +50,7 @@ from pyrecest.backend import (
 )
 from pyrecest.backend import sum as backend_sum
 from pyrecest.backend import (
+    transpose,
     zeros,
 )
 from pyrecest.distributions import GaussianDistribution, LinearDiracDistribution
@@ -1235,7 +1236,7 @@ class GoalConditionedReplayIMMFilter(  # pylint: disable=too-many-instance-attri
     def _log_gaussian_density(self, innovation, covariance):
         dim = innovation.shape[0]
         solved = linalg.solve(covariance, innovation)
-        quadratic_form = innovation.T @ solved
+        quadratic_form = transpose(innovation) @ solved
         det_covariance = maximum(linalg.det(covariance), self.weight_floor)
         return -0.5 * (dim * log(2.0 * pi) + log(det_covariance) + quadratic_form)
 

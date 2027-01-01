@@ -6,7 +6,7 @@ from math import prod
 from beartype import beartype
 
 # pylint: disable=redefined-builtin,no-name-in-module,no-member
-from pyrecest.backend import abs, allclose, any, isfinite, mean
+from pyrecest.backend import abs, allclose, any, isfinite, mean, transpose
 
 from .abstract_distribution_type import AbstractDistributionType
 
@@ -62,7 +62,7 @@ class AbstractGridDistribution(AbstractDistributionType):
     def pdf(self, xs):
         # Use nearest neighbor interpolation by default
         _, indices = self.get_closest_point(xs)
-        return self.grid_values[indices].T
+        return transpose(self.grid_values[indices])
 
     @property
     def n_grid_points(self):

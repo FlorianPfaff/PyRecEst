@@ -13,6 +13,7 @@ from pyrecest.backend import (
     concatenate,
     linalg,
     minimum,
+    sum,
     vstack,
 )
 
@@ -60,7 +61,8 @@ class HyperhemisphericalGridDistribution(
         return HypersphericalGridDistribution(grid_full, grid_values_)
 
     def plot(self):
-        hdd = HypersphericalDiracDistribution(self.grid, self.grid_values.T)
+        weights = self.grid_values.reshape(-1)
+        hdd = HypersphericalDiracDistribution(self.grid, weights / sum(weights))
         return hdd.plot()
 
     def plot_interpolated(self):
