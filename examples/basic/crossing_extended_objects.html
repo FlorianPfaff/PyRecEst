@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Replay two crossing extended objects in PyRecEst and compare tracking by center alone with tracking by center and shape.">
+  <title>Two crossing extended objects | PyRecEst</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: #14283b;
+      background: #f0f4f7;
+      font: 15px/1.45 system-ui, sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      max-width: 930px;
+      margin: 24px auto;
+      padding: 24px;
+      border-radius: 20px;
+      background: white;
+    }
+    .embedded, .embedded main { margin: 0 auto; padding: 0; background: white; }
+    .embedded header { display: none; }
+    header { margin-bottom: 20px; }
+    h1 { margin: 2px 0; font-size: clamp(22px, 4vw, 30px); letter-spacing: -.03em; }
+    header span, .label {
+      color: #506579;
+      font-size: 12px;
+      font-weight: 650;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+    }
+    button, select, input { cursor: pointer; font: inherit; color: inherit; }
+    button, select {
+      min-height: 38px;
+      background: white;
+      border: 1px solid #c3ced7;
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-weight: 550;
+    }
+    button:hover, select:hover { background: #edf5f7; }
+    button:disabled { cursor: default; opacity: .5; }
+    button[aria-pressed="true"], #play { color: white; background: #115c64; border-color: #115c64; }
+    #play { min-width: 76px; }
+    :focus-visible { outline: 3px solid #3684d4; outline-offset: 3px; }
+    input { accent-color: #115c64; margin: 0; }
+    .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .options, .layers, .summary { justify-content: space-between; }
+    .options { margin-bottom: 12px; }
+    .label { display: block; margin-bottom: 4px; }
+    .mode { display: flex; gap: 4px; }
+    .scene { border-radius: 12px; background: #102438; color: #f1f8ff; overflow: hidden; }
+    canvas { display: block; width: 100%; aspect-ratio: 2 / 1; }
+    .status {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      padding: 9px 14px;
+      border-top: 1px solid #32465a;
+      font-size: 14px;
+    }
+    .status strong { margin-right: 5px; }
+    .status div:first-child strong { color: #5de4da; }
+    .status div:last-child strong { color: #ffba68; }
+    .alert { color: #ffd1cf; font-weight: 600; }
+    .controls { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+    #scan { flex: 1; min-width: 32px; width: 100%; height: 34px; }
+    #scan-label { min-width: 6.7em; text-align: right; font-size: 14px; }
+    .layers { font-size: 14px; color: #40586c; margin-top: 6px; }
+    .layers label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; min-height: 36px; }
+    .layers button { border: 0; color: #115c64; padding-inline: 5px; }
+    .summary { margin: 14px 0 6px; }
+    .summary span { color: #506579; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { padding: 8px; text-align: right; border-bottom: 1px solid #dfe7ea; }
+    th { font-weight: 600; }
+    th:first-child { text-align: left; }
+    thead { color: #526579; font-size: 13px; }
+    tr.selected { background: #e2f5f2; color: #0c5057; }
+    @media (max-width: 590px) {
+      main { padding: 12px; margin: 0; border-radius: 0; }
+      body { font-size: 14px; }
+      .options > *, select { width: 100%; }
+      .mode button { flex: 1; }
+    }
+    @media (max-width: 460px) {
+      .status { padding: 8px; font-size: 13px; }
+      .status strong { display: block; }
+      .controls { display: grid; grid-template-columns: auto auto auto 1fr; gap: 6px; }
+      #scan { grid-column: 1 / -1; grid-row: 1; }
+      #scan-label { min-width: 0; }
+      .layers, .layers .row { gap: 4px 10px; font-size: 13px; }
+      table, thead { font-size: 12px; }
+      th, td { padding: 6px 3px; }
+      .summary { margin-top: 8px; }
+      button, select { min-height: 42px; }
+      canvas { aspect-ratio: 1.8; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <span>PyRecEst · MEM-QKF</span>
+      <h1>Two crossing extended objects</h1>
+      Follow the colored tracks through scan 15. Switch association rules to compare the same observations.
+    </header>
+    <div class="row options">
+      <label>
+        <span class="label">Scene</span>
+        <select id="preset">
+          <option value="crossing">Clutter and a missed detection</option>
+          <option value="clean">Clean crossing</option>
+          <option value="similar">Identical shapes</option>
+          <option value="noisy">Higher sensor noise</option>
+        </select>
+      </label>
+      <div>
+        <span class="label" id="rule">Association</span>
+        <div class="mode" role="group" aria-labelledby="rule">
+          <button type="button" data-method="centroid" aria-pressed="false">Center only</button>
+          <button type="button" data-method="shape" aria-pressed="true">Center + shape</button>
+        </div>
+      </div>
+    </div>
+    <div class="scene">
+      <canvas id="plot" role="img" aria-label="Estimated ellipses, trails and sensor points"></canvas>
+      <div class="status" id="status" aria-live="polite">
+        <div><strong>● Track A</strong> <span>Loading…</span></div>
+        <div><strong>■ Track B</strong> <span>Loading…</span></div>
+      </div>
+    </div>
+    <div class="controls">
+      <button type="button" id="play">Play</button>
+      <button type="button" id="prev" aria-label="Previous scan">−</button>
+      <button type="button" id="next" aria-label="Next scan">+</button>
+      <input type="range" min="0" max="30" value="10" id="scan" aria-label="Scan">
+      <output id="scan-label" for="scan"></output>
+    </div>
+    <div class="row layers">
+      <div class="row">
+        <label><input id="points" type="checkbox" checked> Returns</label>
+        <label><input id="truth" type="checkbox" checked> Dashed truth</label>
+        <label><input id="trails" type="checkbox" checked> Trails</label>
+        <label><input id="zoom" type="checkbox" checked> Auto zoom</label>
+      </div>
+      <button type="button" id="jump">Jump to crossing</button>
+    </div>
+    <div class="row summary">
+      <strong id="summary">All scans</strong>
+      <span id="seed"></span>
+    </div>
+    <table aria-labelledby="summary">
+      <thead>
+        <tr>
+          <th scope="col">Association</th>
+          <th scope="col">Center RMSE (m)</th>
+          <th scope="col">Wrong target</th>
+          <th scope="col">Clutter used</th>
+          <th scope="col">No update</th>
+        </tr>
+      </thead>
+      <tbody id="results"></tbody>
+    </table>
+  </main>
+  <script type="application/json" id="data">__CROSSING_DATA__</script>
+  <script>
+    "use strict";
+    const byId = id => document.getElementById(id);
+    const runs = JSON.parse(byId("data").textContent);
+    const colors = ["#5de4da", "#ffba68"];
+    const canvas = byId("plot");
+    const ctx = canvas.getContext("2d");
+    const slider = byId("scan");
+    const methods = document.querySelectorAll("[data-method]");
+    const labels = document.querySelectorAll("#status span");
+    let method = "shape";
+    let run = runs[byId("preset").value];
+    let timer = null;
+    if (window.parent !== window) document.body.classList.add("embedded");
+    const host = window.frameElement;
+    if (host && host.id === "crossing-replay") {
+      new ResizeObserver(() => {
+        host.style.height = document.body.offsetHeight + 2 + "px";
+      }).observe(document.body);
+    }
+
+    function draw(frame) {
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      const ratio = window.devicePixelRatio || 1;
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+      // Use the same camera for both methods. Center the close-up on the encounter.
+      const zoom = byId("zoom").checked;
+      const span = zoom ? Math.min(24, Math.max(8, 1.2 * Math.abs(frame.step - 15) + 6)) : 24;
+      const scale = width / span;
+      const x = value => width / 2 + scale * value;
+      const y = value => height / 2 - scale * value;
+      ctx.scale(ratio, ratio);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = "#233b51";
+      ctx.beginPath();
+      for (let i = -10; i <= 10; i += 2) {
+        ctx.moveTo(x(i), 0);
+        ctx.lineTo(x(i), height);
+        ctx.moveTo(0, y(i));
+        ctx.lineTo(width, y(i));
+      }
+      ctx.stroke();
+      ctx.fillStyle = "#b9cddd";
+      ctx.font = "12px system-ui";
+      const unit = span < 14 ? 1 : 2;
+      ctx.fillText(unit + " m", 12, 19);
+      ctx.fillRect(12, 25, unit * scale, 2);
+
+      function ellipse([cx, cy, angle, a, b], color, truth) {
+        ctx.beginPath();
+        ctx.ellipse(x(cx), y(cy), a * scale, b * scale, -angle, 0, 2 * Math.PI);
+        ctx.strokeStyle = color;
+        ctx.setLineDash(truth ? [4, 4] : []);
+        ctx.lineWidth = truth ? 1.5 : 2.4;
+        if (!truth) {
+          ctx.fillStyle = color + "29";
+          ctx.fill();
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      if (byId("trails").checked) {
+        colors.forEach((color, i) => {
+          ctx.beginPath();
+          ctx.strokeStyle = color + "bc";
+          ctx.lineWidth = 2;
+          for (let t = 0; t <= frame.step; t++) {
+            const [cx, cy] = run.frames[t][method].tracks[i];
+            ctx.lineTo(x(cx), y(cy));
+          }
+          ctx.stroke();
+        });
+      }
+      frame[method].tracks.forEach((e, i) => ellipse(e, colors[i], false));
+      if (byId("truth").checked) {
+        frame.truth.forEach((e, i) => ellipse(e, colors[i], true));
+      }
+      if (byId("points").checked) {
+        const radius = Math.max(1.7, Math.min(3.8, .065 * scale));
+        frame.clouds.forEach((cloud, index) => {
+          const track = frame[method].assignments.indexOf(index);
+          ctx.fillStyle = track < 0 ? "#f4f9ff" : colors[track];
+          for (const [px, py] of cloud) {
+            if (track === 1) {
+              ctx.fillRect(x(px) - radius, y(py) - radius, 2 * radius, 2 * radius);
+            } else {
+              ctx.beginPath();
+              ctx.arc(x(px), y(py), radius, 0, 2 * Math.PI);
+              ctx.fill();
+            }
+          }
+        });
+      }
+      // Label tracks on opposite sides in screen coordinates, even at overlap.
+      const tracks = frame[method].tracks;
+      const left = tracks[0][0] <= tracks[1][0] ? 0 : 1;
+      tracks.forEach(([cx, cy, angle, a, b], i) => {
+        const direction = i === left ? -1 : 1;
+        const tx = Math.max(12, Math.min(width - 12,
+          x(cx) + direction * (scale * Math.hypot(a * Math.cos(angle), b * Math.sin(angle)) + 12)));
+        ctx.fillStyle = colors[i];
+        ctx.font = "bold 14px system-ui";
+        ctx.textAlign = "center";
+        ctx.fillText(i === 0 ? "A" : "B", tx, y(cy) - 6);
+      });
+    }
+
+    function showScan(index) {
+      slider.value = index;
+      const frame = run.frames[slider.valueAsNumber];
+      byId("scan-label").textContent = "Scan " + frame.step + " / " + slider.max;
+      byId("prev").disabled = frame.step === 0;
+      byId("next").disabled = frame.step === run.frames.length - 1;
+      frame[method].assignments.forEach((cloud, i) => {
+        const source = frame.sources[cloud];
+        const description = cloud === null ? "Prediction only"
+          : source === null ? "Clutter used"
+          : source !== i ? "Wrong target"
+          : frame.step === 0 ? "Initialized" : "Matched";
+        labels[i].textContent = description;
+        labels[i].classList.toggle("alert", cloud !== null && source !== i);
+      });
+      const positions = frame[method].tracks.map(([cx, cy], i) =>
+        (i === 0 ? "A" : "B") + " at (" + cx.toFixed(2) + ", " + cy.toFixed(2) + ") m");
+      canvas.setAttribute("aria-label", "Estimated centers, scan " + frame.step + ". " + positions.join(", "));
+      draw(frame);
+    }
+
+    function selectRun() {
+      run = runs[byId("preset").value];
+      slider.max = run.frames.length - 1;
+      byId("seed").textContent = run.frames.length + " scans · Seed " + run.seed;
+      const table = byId("results");
+      table.replaceChildren();
+      for (const button of methods) {
+        const key = button.dataset.method;
+        const selected = method === key;
+        button.setAttribute("aria-pressed", String(selected));
+        const values = run.metrics[key];
+        const row = table.insertRow();
+        row.classList.toggle("selected", selected);
+        const heading = document.createElement("th");
+        heading.scope = "row";
+        heading.textContent = button.textContent;
+        row.append(heading);
+        for (const value of [values.rmse.toFixed(3), values.wrong, values.clutter, values.misses]) {
+          row.insertCell().textContent = value;
+        }
+      }
+      showScan(slider.valueAsNumber);
+    }
+
+    function pause() {
+      clearInterval(timer);
+      timer = null;
+      byId("play").textContent = slider.value === slider.max ? "Replay" : "Play";
+      byId("status").setAttribute("aria-live", "polite");
+    }
+
+    function seek(index) {
+      showScan(index);
+      pause();
+    }
+
+    byId("play").onclick = () => {
+      if (timer !== null) {
+        pause();
+        return;
+      }
+      if (slider.value === slider.max) showScan(0);
+      byId("play").textContent = "Pause";
+      byId("status").setAttribute("aria-live", "off");
+      timer = setInterval(() => {
+        showScan(slider.valueAsNumber + 1);
+        if (slider.value === slider.max) pause();
+      }, 450);
+    };
+    byId("prev").onclick = () => seek(slider.valueAsNumber - 1);
+    byId("next").onclick = () => seek(slider.valueAsNumber + 1);
+    byId("jump").onclick = () => seek(15);
+    slider.oninput = () => seek(slider.valueAsNumber);
+    byId("preset").onchange = selectRun;
+    for (const button of methods) {
+      button.onclick = () => {
+        method = button.dataset.method;
+        selectRun();
+      };
+    }
+    for (const layer of ["points", "truth", "trails", "zoom"]) {
+      byId(layer).onchange = () => showScan(slider.valueAsNumber);
+    }
+    selectRun();
+    new ResizeObserver(() => draw(run.frames[slider.valueAsNumber])).observe(canvas);
+  </script>
+</body>
+</html>

@@ -8,6 +8,19 @@ installing a development checkout.
 
 ## Basic examples
 
+### Two crossing extended objects
+
+Compare center-only and shape-aware association on the same noisy point
+clouds in the [interactive replay](https://florianpfaff.github.io/PyRecEst/flagship-example/).
+To generate an offline copy with NumPy, keep the Python script and its
+HTML template together and run
+
+```bash
+python examples/basic/crossing_extended_objects.py --seed 42 --output crossing.html
+```
+
+Open `crossing.html` in a browser and inspect scans 14 and 15.
+
 ### Gaussian multiplication
 
 `basic/gaussian_multiplication.py` multiplies several two-dimensional Gaussian

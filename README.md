@@ -5,39 +5,55 @@
 [![Python versions](https://img.shields.io/pypi/pyversions/pyrecest.svg)](https://pypi.org/project/pyrecest/)
 [![Documentation](https://img.shields.io/badge/docs-GitHub%20Pages-blue)](https://florianpfaff.github.io/PyRecEst/)
 
-Recursive Bayesian Estimation for Python.
+## Bayesian Estimation of Motion, Orientation and Shape
 
 PyRecEst is a Python library for recursive Bayesian estimation on Euclidean
-spaces and manifolds. It uses a NumPy backend by default and can also run with
-PyTorch or JAX backends.
+spaces and manifolds. Use it to track a moving target, combine uncertain
+directions or estimate the orientation and size of an object from a cloud
+of sensor returns.
+
+Explore **[Two crossing extended objects](https://florianpfaff.github.io/PyRecEst/flagship-example/)**,
+an interactive example that compares tracking by center alone with tracking
+by center and shape when two rotating ellipses meet.
 
 ## Features
 
-PyRecEst provides tools for:
+- **Track motion** with linear and unscented Kalman filters or particle
+  filters. Multi-target trackers handle clutter and missed detections.
+- **Model orientation** with wrapped normal distributions for headings,
+  von Mises–Fisher distributions for directions and Bingham distributions
+  on unit quaternions for 3D rotations. The directional filters build on
+  [libDirectional](https://github.com/libDirectional/libDirectional).
+- **Estimate shape** from multiple measurements per object. For a 2D ellipse
+  or 3D ellipsoid, choose a [random matrix model](docs/advanced-tracking.md)
+  or estimate orientation and semi-axis lengths explicitly with a
+  [multiplicative error model](docs/mem-qkf-rbpf-3d.md).
 
-- distributions and densities on Euclidean spaces and manifolds;
-- recursive Bayesian estimators, filters, and trackers;
-- multi-target tracking (MTT) and extended object tracking (EOT);
-- evaluation of filters and trackers; and
-- sampling distributions and generating grids.
+PyRecEst also provides smoothers, samplers, grids and evaluation tools.
+NumPy is the default backend. [PyTorch and JAX support](docs/backend-compatibility.md)
+varies by algorithm.
 
 ## Which API Should I Start With?
 
-| Task                                                    | Start with                                                       |
-|---------------------------------------------------------|------------------------------------------------------------------|
-| Linear Euclidean Gaussian filtering                     | `KalmanFilter` and `examples/basic/kalman_filter.py`             |
-| Reusable transition and measurement models              | `examples/basic/kalman_filter_with_models.py`                    |
-| Nonlinear filtering                                     | `examples/basic/ukf_with_models.py` or particle-filter examples  |
-| Multi-target tracking with clutter or missed detections | `examples/basic/multi_target_tracking.py`                        |
-| Circular, spherical, or manifold-valued states          | circular, hypertoroidal, and hyperspherical distribution modules |
-| Backend-portable code                                   | `pyrecest.backend` imports plus focused tests under each backend |
+| Task                                                    | Start with                                                                        |
+|---------------------------------------------------------|-----------------------------------------------------------------------------------|
+| Linear Euclidean Gaussian filtering                     | `KalmanFilter` and `examples/basic/kalman_filter.py`                              |
+| Reusable transition and measurement models              | `examples/basic/kalman_filter_with_models.py`                                     |
+| Nonlinear filtering                                     | `examples/basic/ukf_with_models.py` or particle-filter examples                   |
+| Multi-target tracking with clutter or missed detections | `examples/basic/multi_target_tracking.py`                                         |
+| Circular, spherical, or manifold-valued states          | circular, hypertoroidal, and hyperspherical distribution modules                  |
+| Sequences of 3D rotations with missing observations     | [SO(3) particle filter](examples/basic/so3_product_sequence_filter.py)            |
+| 3D ellipsoid tracking from associated point returns     | [Compare three experimental trackers](examples/basic/mem_ekf_star_3d_tracking.py) |
+| Backend-portable code                                   | `pyrecest.backend` imports plus focused tests under each backend                  |
 
-For more detail, see `docs/choosing-an-api.md` and `docs/backend-compatibility.md`.
+See [Choosing an API](docs/choosing-an-api.md) for model assumptions and
+[PyRecEst in the Python ecosystem](docs/ecosystem.md) for guidance on
+working with other libraries.
 
 ## Command Line And Reproducible Scenarios
 
-After installation, use the lightweight CLI to inspect an environment or run a
-reproducible scenario:
+After installation, use the CLI to inspect your environment or run a
+reproducible scenario from a source checkout.
 
 ```bash
 pyrecest info
@@ -56,13 +72,13 @@ innovation statistics, particle-filter health, and association decisions.
 
 PyRecEst requires Python 3.11 or newer and earlier than Python 3.15.
 
-Install the package from PyPI:
+Install the package from PyPI.
 
 ```bash
 python -m pip install pyrecest
 ```
 
-Optional backend and domain-specific dependencies can be installed with extras:
+Install optional backends and domain-specific dependencies with extras.
 
 ```bash
 python -m pip install "pyrecest[pytorch_support]"
@@ -77,7 +93,7 @@ Pip normalizes extra names, so the equivalent hyphenated spellings such as
 package-index metadata.
 
 For development from a source checkout, use Poetry or the provided conda
-environment:
+environment.
 
 ```bash
 poetry install --with dev --all-extras
@@ -113,7 +129,7 @@ for measurement in measurements:
     print(kalman_filter.get_point_estimate())
 ```
 
-Run the complete script with:
+Run the complete script from a source checkout.
 
 ```bash
 python examples/basic/kalman_filter.py
@@ -121,7 +137,8 @@ python examples/basic/kalman_filter.py
 
 ## Documentation
 
-The `docs/` directory contains the first project documentation pages:
+Browse the [documentation site](https://florianpfaff.github.io/PyRecEst/)
+or read the guides in this repository.
 
 - [Getting started](docs/getting-started.md) covers installation, development
   setup, backend selection, and running examples.
@@ -144,7 +161,7 @@ The `docs/` directory contains the first project documentation pages:
 - [Examples](examples/README.md) lists the executable examples and what each
   one demonstrates.
 
-Build the documentation site locally with:
+Use Poetry to build the documentation site locally.
 
 ```bash
 poetry install --with docs --without dev
@@ -155,7 +172,7 @@ poetry run mkdocs build --strict
 
 PyRecEst imports `pyrecest.backend` dynamically. The default backend is NumPy.
 Set `PYRECEST_BACKEND` before Python imports `pyrecest` to select another
-backend:
+backend.
 
 ```bash
 PYRECEST_BACKEND=pytorch python examples/basic/kalman_filter.py
@@ -173,7 +190,7 @@ Install the matching optional extra before using a non-default backend.
 - `tests/` contains additional usage examples for distributions, filters,
   smoothers, evaluation, sampling, metrics, and tracking utilities.
 
-To run the test suite from a development environment:
+Run the test suite from a development environment.
 
 ```bash
 python -m pytest
@@ -181,7 +198,7 @@ python -m pytest
 
 ## Citation
 
-If you use **PyRecEst** in your research, please cite:
+Please cite **PyRecEst** if you use it in your research.
 
 <table>
   <tr>
