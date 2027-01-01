@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "docs/**"
+      - "examples/basic/crossing_extended_objects.*"
+      - "scripts/crossing_demo.py"
       - "src/**"
       - "mkdocs.yml"
       - "pyproject.toml"

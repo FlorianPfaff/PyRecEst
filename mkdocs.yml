@@ -1,11 +1,12 @@
 site_name: PyRecEst
-site_description: Recursive Bayesian Estimation for Python.
+site_description: Bayesian estimation of motion, orientation and shape in Python.
 repo_url: https://github.com/FlorianPfaff/PyRecEst
 repo_name: FlorianPfaff/PyRecEst
 
 nav:
   - Home: index.md
   - Getting Started: getting-started.md
+  - Crossing Objects: flagship-example.md
   - Examples: examples.md
   - Guides:
       - Choosing an API: choosing-an-api.md
@@ -14,7 +15,6 @@ nav:
       - Installation Footprint: install-footprint.md
       - Scenario Zoo: scenario-zoo.md
       - Compatibility Dashboard: compatibility-dashboard.md
-      - Flagship Example: flagship-example.md
       - Change Management: change-management.md
       - Diagnostics: diagnostics.md
       - Numerical Contracts: numerical-contracts.md
@@ -62,6 +62,13 @@ nav:
 
 theme:
   name: mkdocs
+
+hooks:
+  - scripts/crossing_demo.py
+
+watch:
+  - examples/basic/crossing_extended_objects.py
+  - examples/basic/crossing_extended_objects.html
 
 plugins:
   - search

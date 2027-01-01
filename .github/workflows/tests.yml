@@ -114,10 +114,12 @@ jobs:
           python -m pip install --upgrade pip
           retry python -m pip install poetry
           poetry env use python
-          retry poetry install --only docs --no-root
+          retry poetry install --with docs --without dev --no-root
 
       - name: Build documentation
-        run: poetry run mkdocs build --strict
+        run: |
+          poetry run mkdocs build --strict
+          test -s site/assets/crossing.html
         env:
           PYTHONPATH: ${{ github.workspace }}/src
 
