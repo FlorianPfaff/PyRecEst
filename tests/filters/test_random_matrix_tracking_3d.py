@@ -59,7 +59,9 @@ def test_predict_update_3d_matches_numpy_reference(kind, state_dim):
     if kind == "factorized":
         rotation = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
         tracker.predict(
-            0.5, array(q), system_matrix=array(f),
+            0.5,
+            array(q),
+            system_matrix=array(f),
             extent_transition_matrix=array(rotation),
         )
         # Inverse-Wishart mean is transported by A X A.T.
@@ -81,9 +83,11 @@ def test_predict_update_3d_matches_numpy_reference(kind, state_dim):
 
     # Six non-coplanar detections with nonzero centroid innovation.
     measurements = (h @ state)[:, None] + np.array(
-        [[1.7, -1.1, 0.2, 0.4, 0.3, 0.1],
-         [0.2, 0.1, 1.1, -0.7, 0.2, -0.1],
-         [-0.1, 0.1, 0.2, -0.2, 0.8, -0.6]]
+        [
+            [1.7, -1.1, 0.2, 0.4, 0.3, 0.1],
+            [0.2, 0.1, 1.1, -0.7, 0.2, -0.1],
+            [-0.1, 0.1, 0.2, -0.2, 0.8, -0.6],
+        ]
     )
     count = measurements.shape[1]
     centroid = measurements.mean(axis=1)

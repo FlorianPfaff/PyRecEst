@@ -5,7 +5,6 @@ from __future__ import annotations
 from operator import index as _operator_index
 
 import numpy as _np
-
 from pyrecest.backend_support._argsort_contract import (
     ARGSORT_DEFAULT_AXIS,
     resolve_argsort_axis,

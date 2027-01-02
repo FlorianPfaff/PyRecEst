@@ -9,7 +9,6 @@ import json
 from pathlib import Path
 
 import numpy as np
-
 from pyrecest.backend import get_backend_name
 from pyrecest.filters import (
     FactorizedGIWRandomMatrixTracker,

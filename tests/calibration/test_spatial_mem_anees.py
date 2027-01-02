@@ -3,12 +3,11 @@
 from itertools import product
 
 import numpy as np
-from numpy.testing import assert_allclose
-from scipy.special import softmax
-from scipy.spatial.transform import Rotation
-from scipy.stats import multivariate_normal
-
 from benchmarks.spatial_mem import mem_3d_monte_carlo as benchmark
+from numpy.testing import assert_allclose
+from scipy.spatial.transform import Rotation
+from scipy.special import softmax
+from scipy.stats import multivariate_normal
 
 
 def _extent_vector(matrix):
@@ -51,7 +50,9 @@ def test_exact_nonlinear_scan_has_unit_posterior_averaged_nees():
     scan = np.array([[1.1, -0.5, 0.3], [0.7, 0.2, -0.8], [-0.2, 0.7, 0.4]])
     spreads = extents / 5 + 0.45**2 * np.eye(3)
     # Equal prior over hypotheses, conditionally independent zero-mean returns.
-    weights = softmax([multivariate_normal.logpdf(scan, cov=spread).sum() for spread in spreads])
+    weights = softmax(
+        [multivariate_normal.logpdf(scan, cov=spread).sum() for spread in spreads]
+    )
     mean_ref, cov_ref = _reference_moments(states, weights)
 
     means, covariances = benchmark.component_extent_moments(

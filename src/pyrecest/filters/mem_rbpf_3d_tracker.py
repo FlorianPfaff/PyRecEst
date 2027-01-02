@@ -6,11 +6,10 @@ from copy import deepcopy
 from numbers import Integral
 
 import numpy as np
-from scipy.spatial.transform import Rotation
-from scipy.special import logsumexp
-
 from pyrecest import backend
 from pyrecest.exceptions import ShapeError
+from scipy.spatial.transform import Rotation
+from scipy.special import logsumexp
 
 from ._spatial_mem_tracker import _SpatialMEMTracker, axis_squared_moments
 

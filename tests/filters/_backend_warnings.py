@@ -3,7 +3,6 @@
 from contextlib import nullcontext
 
 import pytest
-
 from pyrecest.backend import __backend_name__
 
 
