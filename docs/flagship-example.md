@@ -6,7 +6,8 @@ their centers coincide? Choose **Jump to crossing** and switch between
 each tracker fits the same point clouds.
 
 [Open the full replay](assets/crossing.html) ·
-[View the Python example](https://github.com/FlorianPfaff/PyRecEst/blob/main/examples/basic/crossing_extended_objects.py)
+[View the Python example](https://github.com/FlorianPfaff/PyRecEst/blob/main/examples/basic/crossing_extended_objects.py) ·
+[Try the 3D version](crossing-ellipsoids.md)
 
 <iframe id="crossing-replay" title="Interactive replay of two crossing extended objects" src="../assets/crossing.html" style="width: 100%; height: 820px; border: 0"></iframe>
 

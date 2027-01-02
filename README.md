@@ -12,9 +12,11 @@ spaces and manifolds. Use it to track a moving target, combine uncertain
 directions or estimate the orientation and size of an object from a cloud
 of sensor returns.
 
-Try **[Two crossing extended objects](https://florianpfaff.github.io/PyRecEst/flagship-example/)**.
-Compare MEM-QKF, MEM-EKF* and a random matrix tracker on the same point
-clouds. Can shape help keep track of two objects when their centers meet?
+Can shape help keep track of two objects when their centers meet?
+Compare three trackers on the same noisy point clouds in either replay.
+
+- [Two crossing ellipses in 2D](https://florianpfaff.github.io/PyRecEst/flagship-example/) compares MEM-QKF, MEM-EKF* and a random matrix tracker.
+- [Two crossing ellipsoids in 3D](https://florianpfaff.github.io/PyRecEst/crossing-ellipsoids/) compares MEM-QKF, MEM-EKF* and MEM-RBPF. Rotate the scene to see whether the objects pass at different heights.
 
 ## Features
 

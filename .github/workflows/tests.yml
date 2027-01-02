@@ -120,6 +120,7 @@ jobs:
         run: |
           poetry run mkdocs build --strict
           test -s site/assets/crossing.html
+          test -s site/assets/crossing-ellipsoids.html
         env:
           PYTHONPATH: ${{ github.workspace }}/src
 

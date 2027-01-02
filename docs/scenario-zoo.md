@@ -4,9 +4,9 @@ The scenario zoo is a collection of small, reproducible estimation problems that
 can be reused as examples, regression tests, tutorials, benchmarks, and paper
 artifacts.
 
-For an interactive experiment with two rotating ellipses, try
-[Two crossing extended objects](flagship-example.md). Its Python script
-generates all four replays directly, independently of the TOML runner.
+For interactive tracking experiments, try [two crossing ellipses in
+2D](flagship-example.md) or [two crossing ellipsoids in 3D](crossing-ellipsoids.md).
+Their Python scripts generate the replays independently of the TOML runner.
 
 A scenario should contain:
 
