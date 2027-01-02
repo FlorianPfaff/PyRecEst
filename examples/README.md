@@ -22,6 +22,20 @@ python examples/basic/crossing_extended_objects.py --seed 42 --output crossing.h
 
 Open `crossing.html` in a browser and inspect scans 14 and 15.
 
+### Two crossing ellipsoids in 3D
+
+Compare MEM-QKF, MEM-EKF* and MEM-RBPF in the
+[3D replay](https://florianpfaff.github.io/PyRecEst/crossing-ellipsoids/).
+To generate all five scenes locally, use NumPy and keep the script and
+its HTML template together.
+
+```bash
+python examples/basic/crossing_ellipsoids.py --seed 42 --output ellipsoids.html
+```
+
+In the overpass scene, switch from Top to Front at scan 15 to see the
+vertical separation.
+
 ### Gaussian multiplication
 
 `basic/gaussian_multiplication.py` multiplies several two-dimensional Gaussian

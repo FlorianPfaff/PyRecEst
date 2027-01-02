@@ -6,7 +6,9 @@ repo_name: FlorianPfaff/PyRecEst
 nav:
   - Home: index.md
   - Getting Started: getting-started.md
-  - Crossing Objects: flagship-example.md
+  - Crossing Objects:
+      - 2D Ellipses: flagship-example.md
+      - 3D Ellipsoids: crossing-ellipsoids.md
   - Examples: examples.md
   - Guides:
       - Choosing an API: choosing-an-api.md
@@ -69,6 +71,8 @@ hooks:
 watch:
   - examples/basic/crossing_extended_objects.py
   - examples/basic/crossing_extended_objects.html
+  - examples/basic/crossing_ellipsoids.py
+  - examples/basic/crossing_ellipsoids.html
 
 plugins:
   - search

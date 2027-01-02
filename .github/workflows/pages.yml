@@ -6,6 +6,7 @@ on:
     paths:
       - "docs/**"
       - "examples/basic/crossing_extended_objects.*"
+      - "examples/basic/crossing_ellipsoids.*"
       - "scripts/crossing_demo.py"
       - "src/**"
       - "mkdocs.yml"
