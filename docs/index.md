@@ -6,9 +6,9 @@ PyRecEst is a Python library for recursive Bayesian estimation on Euclidean
 spaces and manifolds. Its directional distributions and filters draw on
 [libDirectional](https://github.com/libDirectional/libDirectional).
 
-Explore **[Two crossing extended objects](flagship-example.md)** to see how
-a tracker estimates position and shape as two objects pass each other.
-The example runs interactively in your browser.
+Explore **[Two crossing extended objects](flagship-example.md)** in your
+browser. Switch between three trackers at the same scan, then compare how
+well they estimate position and shape as the objects pass each other.
 
 ## Start Here
 

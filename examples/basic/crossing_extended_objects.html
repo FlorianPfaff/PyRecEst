@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Replay two crossing extended objects in PyRecEst and compare tracking by center alone with tracking by center and shape.">
+  <meta name="description" content="Compare MEM-QKF, MEM-EKF* and a random matrix tracker on the same two crossing extended objects in PyRecEst.">
   <title>Two crossing extended objects | PyRecEst</title>
   <style>
     * { box-sizing: border-box; }
@@ -16,14 +16,14 @@
     }
     main {
       max-width: 930px;
-      margin: 24px auto;
-      padding: 24px;
+      margin: 12px auto;
+      padding: 20px 24px;
       border-radius: 20px;
       background: white;
     }
     .embedded, .embedded main { margin: 0 auto; padding: 0; background: white; }
     .embedded header { display: none; }
-    header { margin-bottom: 20px; }
+    header { margin-bottom: 16px; }
     h1 { margin: 2px 0; font-size: clamp(22px, 4vw, 30px); letter-spacing: -.03em; }
     header span, .label {
       color: #506579;
@@ -43,17 +43,20 @@
     }
     button:hover, select:hover { background: #edf5f7; }
     button:disabled { cursor: default; opacity: .5; }
-    button[aria-pressed="true"], #play { color: white; background: #115c64; border-color: #115c64; }
+    .mode button[aria-pressed="true"], #play { color: white; background: #115c64; border-color: #115c64; }
     #play { min-width: 76px; }
     :focus-visible { outline: 3px solid #3684d4; outline-offset: 3px; }
     input { accent-color: #115c64; margin: 0; }
     .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .options, .layers, .summary { justify-content: space-between; }
-    .options { margin-bottom: 12px; }
+    .layers, .summary { justify-content: space-between; }
+    .options { display: grid; grid-template-columns: 1.15fr 1fr auto; gap: 12px; }
+    .options > * { min-width: 0; }
+    select { width: 100%; }
+    #model-note, .notes { color: #506579; font-size: 13px; margin: 9px 0 12px; }
     .label { display: block; margin-bottom: 4px; }
     .mode { display: flex; gap: 4px; }
     .scene { border-radius: 12px; background: #102438; color: #f1f8ff; overflow: hidden; }
-    canvas { display: block; width: 100%; aspect-ratio: 2 / 1; }
+    canvas { display: block; width: 100%; aspect-ratio: 2.3; }
     .status {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
@@ -74,17 +77,38 @@
     .layers button { border: 0; color: #115c64; padding-inline: 5px; }
     .summary { margin: 14px 0 6px; }
     .summary span { color: #506579; font-size: 13px; }
+    .compare { display: flex; padding: 3px; border-radius: 9px; background: #edf3f6; }
+    .compare button { min-height: 30px; border: 0; padding: 4px 10px; font-size: 13px; background: transparent; }
+    .compare button[aria-pressed="true"] { background: white; color: #115c64; box-shadow: 0 1px 3px #10243826; }
     table { width: 100%; border-collapse: collapse; font-size: 14px; }
     th, td { padding: 8px; text-align: right; border-bottom: 1px solid #dfe7ea; }
     th { font-weight: 600; }
     th:first-child { text-align: left; }
     thead { color: #526579; font-size: 13px; }
     tr.selected { background: #e2f5f2; color: #0c5057; }
+    tbody button {
+      padding: 0;
+      min-height: 24px;
+      border: 0;
+      background: transparent;
+      text-align: left;
+      font-weight: 650;
+      color: #115c64;
+    }
+    tbody button:hover { text-decoration: underline; background: transparent; }
+    tbody button[aria-pressed="true"] { color: #073a40; }
+    .notes { margin-bottom: 0; }
+    summary { cursor: pointer; font-weight: 600; }
+    @media (max-width: 800px) {
+      .options { grid-template-columns: 1.25fr 1fr; gap: 8px; }
+      .options > div { grid-column: 1 / -1; }
+      .mode button { flex: 1; }
+    }
     @media (max-width: 590px) {
       main { padding: 12px; margin: 0; border-radius: 0; }
       body { font-size: 14px; }
-      .options > *, select { width: 100%; }
-      .mode button { flex: 1; }
+      .options { grid-template-columns: 1fr; }
+      th, td { padding: 6px 4px; }
     }
     @media (max-width: 460px) {
       .status { padding: 8px; font-size: 13px; }
@@ -93,8 +117,13 @@
       #scan { grid-column: 1 / -1; grid-row: 1; }
       #scan-label { min-width: 0; }
       .layers, .layers .row { gap: 4px 10px; font-size: 13px; }
-      table, thead { font-size: 12px; }
-      th, td { padding: 6px 3px; }
+      table { font-size: 12px; table-layout: fixed; }
+      thead th:first-child { width: 23%; }
+      thead { font-size: 11px; }
+      th, td { padding: 5px 2px; }
+      .summary { gap: 5px; }
+      .summary span { font-size: 12px; }
+      tbody button { min-height: 32px; font-size: 11px; }
       .summary { margin-top: 8px; }
       button, select { min-height: 42px; }
       canvas { aspect-ratio: 1.8; }
@@ -104,11 +133,11 @@
 <body>
   <main>
     <header>
-      <span>PyRecEst · MEM-QKF</span>
+      <span>PyRecEst · Extended object tracking</span>
       <h1>Two crossing extended objects</h1>
-      Follow the colored tracks through scan 15. Switch association rules to compare the same observations.
+      The two centers meet at scan 15. Switch trackers or matching rules to replay the same observations.
     </header>
-    <div class="row options">
+    <div class="options">
       <label>
         <span class="label">Scene</span>
         <select id="preset">
@@ -116,6 +145,14 @@
           <option value="clean">Clean crossing</option>
           <option value="similar">Identical shapes</option>
           <option value="noisy">Higher sensor noise</option>
+        </select>
+      </label>
+      <label>
+        <span class="label">Tracker</span>
+        <select id="tracker" aria-describedby="model-note">
+          <option value="qkf">MEM-QKF</option>
+          <option value="ekf">MEM-EKF*</option>
+          <option value="giw">Random matrix (GIW)</option>
         </select>
       </label>
       <div>
@@ -126,6 +163,7 @@
         </div>
       </div>
     </div>
+    <p id="model-note" aria-live="polite">Loading tracker description…</p>
     <div class="scene">
       <canvas id="plot" role="img" aria-label="Estimated ellipses, trails and sensor points"></canvas>
       <div class="status" id="status" aria-live="polite">
@@ -137,7 +175,7 @@
       <button type="button" id="play">Play</button>
       <button type="button" id="prev" aria-label="Previous scan">−</button>
       <button type="button" id="next" aria-label="Next scan">+</button>
-      <input type="range" min="0" max="30" value="10" id="scan" aria-label="Scan">
+      <input type="range" min="0" max="30" value="12" id="scan" aria-label="Scan">
       <output id="scan-label" for="scan"></output>
     </div>
     <div class="row layers">
@@ -150,21 +188,34 @@
       <button type="button" id="jump">Jump to crossing</button>
     </div>
     <div class="row summary">
-      <strong id="summary">All scans</strong>
+      <div class="row">
+        <strong id="summary">Compare</strong>
+        <div class="compare" role="group" aria-labelledby="summary">
+          <button type="button" data-compare="tracker" aria-pressed="true">Trackers</button>
+          <button type="button" data-compare="method" aria-pressed="false">Association rules</button>
+        </div>
+      </div>
       <span id="seed"></span>
     </div>
-    <table aria-labelledby="summary">
+    <table aria-label="Scores over all scans">
       <thead>
         <tr>
-          <th scope="col">Association</th>
-          <th scope="col">Center RMSE (m)</th>
-          <th scope="col">Wrong target</th>
-          <th scope="col">Clutter used</th>
-          <th scope="col">No update</th>
+          <th scope="col" id="row-label">Tracker</th>
+          <th scope="col">Center<br>RMSE (m)</th>
+          <th scope="col">Shape<br>error (m)</th>
+          <th scope="col">Wrong<br>target</th>
+          <th scope="col">Clutter<br>used</th>
+          <th scope="col">No<br>update</th>
         </tr>
       </thead>
       <tbody id="results"></tbody>
     </table>
+    <details class="notes">
+      <summary>How to read the replay and scores</summary>
+      <p>Solid ellipses are estimates. Dashed outlines are the true objects. Circles and squares are points assigned to A and B. White points are unassigned. The sensor provides separate clouds, even during overlap.</p>
+      <p>Each row covers the full run. Center RMSE measures position error. Shape error is the mean Gaussian Wasserstein distance between extent matrices after aligning the centers. It measures differences in size and orientation. Lower values mean a closer fit.</p>
+      <p>Wrong target counts individual updates from the other object. Clutter used counts updates from false clouds. No update includes correct predictions through a missed detection. This is a single simulated run.</p>
+    </details>
   </main>
   <script type="application/json" id="data">__CROSSING_DATA__</script>
   <script>
@@ -175,9 +226,17 @@
     const canvas = byId("plot");
     const ctx = canvas.getContext("2d");
     const slider = byId("scan");
+    const tracker = byId("tracker");
+    const descriptions = {
+      qkf: "MEM-QKF updates orientation and axis lengths using the whole cloud at once.",
+      ekf: "MEM-EKF* updates the ellipse one point at a time, accounting for uncertainty in its shape.",
+      giw: "The factorized GIW tracker represents size and orientation with a single extent matrix."
+    };
     const methods = document.querySelectorAll("[data-method]");
+    const comparisons = document.querySelectorAll("[data-compare]");
     const labels = document.querySelectorAll("#status span");
     let method = "shape";
+    let compare = "tracker";
     let run = runs[byId("preset").value];
     let timer = null;
     if (window.parent !== window) document.body.classList.add("embedded");
@@ -189,6 +248,7 @@
     }
 
     function draw(frame) {
+      const current = frame[tracker.value][method];
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       const ratio = window.devicePixelRatio || 1;
@@ -199,7 +259,8 @@
       const span = zoom ? Math.min(24, Math.max(8, 1.2 * Math.abs(frame.step - 15) + 6)) : 24;
       const scale = width / span;
       const x = value => width / 2 + scale * value;
-      const y = value => height / 2 - scale * value;
+      const middleY = zoom ? frame.truth[0][1] * 0.6 : 0;
+      const y = value => height / 2 - scale * (value - middleY);
       ctx.scale(ratio, ratio);
       ctx.lineWidth = 1;
       ctx.strokeStyle = "#233b51";
@@ -237,20 +298,20 @@
           ctx.strokeStyle = color + "bc";
           ctx.lineWidth = 2;
           for (let t = 0; t <= frame.step; t++) {
-            const [cx, cy] = run.frames[t][method].tracks[i];
+            const [cx, cy] = run.frames[t][tracker.value][method].tracks[i];
             ctx.lineTo(x(cx), y(cy));
           }
           ctx.stroke();
         });
       }
-      frame[method].tracks.forEach((e, i) => ellipse(e, colors[i], false));
+      current.tracks.forEach((e, i) => ellipse(e, colors[i], false));
       if (byId("truth").checked) {
         frame.truth.forEach((e, i) => ellipse(e, colors[i], true));
       }
       if (byId("points").checked) {
         const radius = Math.max(1.7, Math.min(3.8, .065 * scale));
         frame.clouds.forEach((cloud, index) => {
-          const track = frame[method].assignments.indexOf(index);
+          const track = current.assignments.indexOf(index);
           ctx.fillStyle = track < 0 ? "#f4f9ff" : colors[track];
           for (const [px, py] of cloud) {
             if (track === 1) {
@@ -264,7 +325,7 @@
         });
       }
       // Label tracks on opposite sides in screen coordinates, even at overlap.
-      const tracks = frame[method].tracks;
+      const tracks = current.tracks;
       const left = tracks[0][0] <= tracks[1][0] ? 0 : 1;
       tracks.forEach(([cx, cy, angle, a, b], i) => {
         const direction = i === left ? -1 : 1;
@@ -273,17 +334,22 @@
         ctx.fillStyle = colors[i];
         ctx.font = "bold 14px system-ui";
         ctx.textAlign = "center";
-        ctx.fillText(i === 0 ? "A" : "B", tx, y(cy) - 6);
+        const label = i === 0 ? "A" : "B";
+        ctx.strokeStyle = "#102438";
+        ctx.lineWidth = 3;
+        ctx.strokeText(label, tx, y(cy) - 6);
+        ctx.fillText(label, tx, y(cy) - 6);
       });
     }
 
     function showScan(index) {
       slider.value = index;
       const frame = run.frames[slider.valueAsNumber];
+      const current = frame[tracker.value][method];
       byId("scan-label").textContent = "Scan " + frame.step + " / " + slider.max;
       byId("prev").disabled = frame.step === 0;
       byId("next").disabled = frame.step === run.frames.length - 1;
-      frame[method].assignments.forEach((cloud, i) => {
+      current.assignments.forEach((cloud, i) => {
         const source = frame.sources[cloud];
         const description = cloud === null ? "Prediction only"
           : source === null ? "Clutter used"
@@ -292,33 +358,57 @@
         labels[i].textContent = description;
         labels[i].classList.toggle("alert", cloud !== null && source !== i);
       });
-      const positions = frame[method].tracks.map(([cx, cy], i) =>
+      const positions = current.tracks.map(([cx, cy], i) =>
         (i === 0 ? "A" : "B") + " at (" + cx.toFixed(2) + ", " + cy.toFixed(2) + ") m");
       canvas.setAttribute("aria-label", "Estimated centers, scan " + frame.step + ". " + positions.join(", "));
       draw(frame);
     }
 
-    function selectRun() {
-      run = runs[byId("preset").value];
-      slider.max = run.frames.length - 1;
-      byId("seed").textContent = run.frames.length + " scans · Seed " + run.seed;
+    function showScores() {
+      const byTracker = compare === "tracker";
+      for (const button of comparisons) {
+        button.setAttribute("aria-pressed", String(compare === button.dataset.compare));
+      }
+      byId("row-label").textContent = byTracker ? "Tracker" : "Rule";
       const table = byId("results");
       table.replaceChildren();
-      for (const button of methods) {
-        const key = button.dataset.method;
-        const selected = method === key;
-        button.setAttribute("aria-pressed", String(selected));
-        const values = run.metrics[key];
+      for (const item of byTracker ? tracker.options : methods) {
+        const key = byTracker ? item.value : item.dataset.method;
+        const selected = key === (byTracker ? tracker.value : method);
+        const values = byTracker ? run.metrics[key][method] : run.metrics[tracker.value][key];
         const row = table.insertRow();
         row.classList.toggle("selected", selected);
         const heading = document.createElement("th");
         heading.scope = "row";
-        heading.textContent = button.textContent;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = item.textContent;
+        button.setAttribute("aria-pressed", String(selected));
+        const rowIndex = row.sectionRowIndex;
+        button.onclick = () => {
+          if (byTracker) tracker.value = key;
+          else method = key;
+          selectRun();
+          table.rows[rowIndex].querySelector("button").focus({preventScroll: true});
+        };
+        heading.append(button);
         row.append(heading);
-        for (const value of [values.rmse.toFixed(3), values.wrong, values.clutter, values.misses]) {
+        for (const value of [values.rmse.toFixed(3), values.shape_error.toFixed(3),
+          values.wrong, values.clutter, values.misses]) {
           row.insertCell().textContent = value;
         }
       }
+    }
+
+    function selectRun() {
+      run = runs[byId("preset").value];
+      slider.max = run.frames.length - 1;
+      byId("model-note").textContent = descriptions[tracker.value];
+      byId("seed").textContent = run.frames.length + " scans · Seed " + run.seed;
+      for (const button of methods) {
+        button.setAttribute("aria-pressed", String(method === button.dataset.method));
+      }
+      showScores();
       showScan(slider.valueAsNumber);
     }
 
@@ -352,6 +442,13 @@
     byId("jump").onclick = () => seek(15);
     slider.oninput = () => seek(slider.valueAsNumber);
     byId("preset").onchange = selectRun;
+    tracker.onchange = selectRun;
+    for (const button of comparisons) {
+      button.onclick = () => {
+        compare = button.dataset.compare;
+        showScores();
+      };
+    }
     for (const button of methods) {
       button.onclick = () => {
         method = button.dataset.method;

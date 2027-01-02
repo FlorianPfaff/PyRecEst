@@ -1,8 +1,9 @@
 # Two crossing extended objects
 
 Two rotating ellipses meet at scan 15. Can a tracker tell them apart when
-their centers coincide? **Jump to crossing**, then switch between **Center
-only** and **Center + shape**. Both methods see the same point clouds.
+their centers coincide? Choose **Jump to crossing** and switch between
+**Center only** and **Center + shape**. Then change **Tracker** to see how
+each tracker fits the same point clouds.
 
 [Open the full replay](assets/crossing.html) ·
 [View the Python example](https://github.com/FlorianPfaff/PyRecEst/blob/main/examples/basic/crossing_extended_objects.py)
@@ -30,7 +31,27 @@ Try **Identical shapes** at the same scan. Sampling noise can make the
 shape comparison favor the wrong pairing. A single replay illustrates a
 failure mode and cannot establish which rule performs better in general.
 
-## How the tracker works
+Try **Higher sensor noise** with **Center + shape**. Compare the solid
+and dashed outlines as you switch trackers. The centers can look almost
+identical even when the estimates of size and orientation differ.
+
+## What changes between trackers
+
+Each combination of tracker and matching rule runs from the first scan.
+Switching shows the selected run at the current scan. All three trackers
+start from the same observed centers and ellipses, predict motion at
+constant velocity and use the same sensor noise covariance. Each models
+uncertainty in the object's shape differently.
+
+- **MEM-QKF** (`MEMQKFTracker`) updates the ellipse from the full cloud in
+  one batch.
+- **MEM-EKF\*** (`MEMEKFStarTracker`) updates the ellipse one point at a
+  time, accounting for uncertainty in orientation and semi-axis lengths.
+- **Random matrix (GIW)** (`FactorizedGIWRandomMatrixTracker`) represents
+  size and orientation with an extent matrix. The factorized Gaussian
+  inverse-Wishart model estimates this matrix alongside position and velocity.
+
+## How matching works
 
 The sensor supplies **separate, unlabeled clouds**, even during overlap.
 Each detection consists of 16 points sampled uniformly inside an ellipse,
@@ -39,11 +60,8 @@ shuffles the clouds before matching. The source labels are used only to
 score and display the result. Separating a merged cloud is outside this
 example's scope.
 
-Each method starts two `MEMQKFTracker` instances from the first observed
-centers and sample covariances. At every scan each tracker predicts motion
-at constant velocity and carries its shape estimate forward with process
-noise. Both methods estimate orientation and semi-axis lengths from the
-assigned points. Only the matching rule changes.
+Both rules update the selected tracker with every point in the assigned
+cloud. The rules differ in how they score a possible match.
 
 - **Center only** scores the squared Mahalanobis distance between a cloud's
   centroid and the predicted center. The covariance combines the predicted
@@ -61,10 +79,19 @@ the shape penalty is included.
 
 ## How to read the scores
 
-The table summarizes the **whole run**. Center RMSE is the root mean
-squared distance in meters between each estimated center and its original
-target over both tracks and all scans. **Wrong target** counts individual
-updates using the other object's cloud. A swapped pair counts twice.
+Choose **Trackers** to hold the matching rule fixed or **Association rules**
+to hold the tracker fixed. Select a row by name to show its replay.
+The table summarizes the **whole run**.
+
+**Center RMSE** is the root mean squared distance in meters between each
+estimated center and its original target over both tracks and all scans.
+**Shape error** measures differences in size and orientation after aligning
+the centers. It averages the Gaussian Wasserstein distance between estimated
+and true extent matrices in meters. Lower values indicate a closer fit for
+both scores.
+
+**Wrong target** counts individual updates using the other object's cloud.
+A swapped pair counts twice.
 **Clutter used** counts updates from false clouds. **No update** counts
 predictions without an assigned cloud, including correctly handled misses.
 

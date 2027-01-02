@@ -10,8 +10,9 @@ installing a development checkout.
 
 ### Two crossing extended objects
 
-Compare center-only and shape-aware association on the same noisy point
-clouds in the [interactive replay](https://florianpfaff.github.io/PyRecEst/flagship-example/).
+Compare MEM-QKF, MEM-EKF* and a random matrix tracker in the
+[interactive replay](https://florianpfaff.github.io/PyRecEst/flagship-example/).
+Each tracker runs with both matching rules on the same noisy point clouds.
 To generate an offline copy with NumPy, keep the Python script and its
 HTML template together and run
 
