@@ -12,9 +12,9 @@ spaces and manifolds. Use it to track a moving target, combine uncertain
 directions or estimate the orientation and size of an object from a cloud
 of sensor returns.
 
-Explore **[Two crossing extended objects](https://florianpfaff.github.io/PyRecEst/flagship-example/)**,
-an interactive example that compares tracking by center alone with tracking
-by center and shape when two rotating ellipses meet.
+Try **[Two crossing extended objects](https://florianpfaff.github.io/PyRecEst/flagship-example/)**.
+Compare MEM-QKF, MEM-EKF* and a random matrix tracker on the same point
+clouds. Can shape help keep track of two objects when their centers meet?
 
 ## Features
 
