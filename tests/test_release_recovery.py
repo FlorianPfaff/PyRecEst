@@ -4,7 +4,6 @@ import json
 import subprocess
 
 import pytest
-
 from scripts import create_github_release as release
 
 

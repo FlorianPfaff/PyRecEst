@@ -3,14 +3,14 @@ import unittest
 
 import numpy as np
 import numpy.testing as npt
-from scipy.linalg import block_diag
-from scipy.spatial.transform import Rotation
 
 # pylint: disable=no-name-in-module,no-member,protected-access,duplicate-code
 import pyrecest.backend as backend
 from pyrecest.backend import array as backend_array
 from pyrecest.backend import to_numpy
 from pyrecest.filters import MEMEKFStar3DTracker
+from scipy.linalg import block_diag
+from scipy.spatial.transform import Rotation
 
 
 class TestMEMEKFStar3DTracker(unittest.TestCase):

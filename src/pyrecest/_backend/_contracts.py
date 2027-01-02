@@ -7,8 +7,8 @@ initialize an unrelated numerical library.
 
 from __future__ import annotations
 
-from pyrecest import _patch_jax_facade, _patch_pytorch_facade, backend
 from pyrecest import _backend_runtime_patches as runtime
+from pyrecest import _patch_jax_facade, _patch_pytorch_facade, backend
 from pyrecest._backend_submodules import _adapt_pytorch_contracts
 from pyrecest.backend_support import _install_jax_support, _install_pytorch_support
 from pyrecest.backend_support import _pytorch_trapezoid_numpy_contract as triangular

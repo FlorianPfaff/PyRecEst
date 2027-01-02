@@ -6,7 +6,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-
 from pyrecest.backend import get_backend_name
 from pyrecest.utils.metrics import extent_wasserstein_distance
 

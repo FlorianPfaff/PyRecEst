@@ -3,7 +3,6 @@
 from importlib.util import find_spec
 
 import pytest
-
 from tests.support.backend_runner import run_backend_code
 
 

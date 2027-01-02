@@ -497,6 +497,9 @@ def _patch_jax_facade() -> None:
     _patch_jax_matmul_out_facade()
 
 
+from pyrecest._backend._contracts import (  # noqa: E402
+    install_backend_contracts as _install_backend_contracts,
+)
 from pyrecest.backend_support import (  # noqa: E402,F401
     backend_support,
     format_backend_support_markdown,
@@ -527,10 +530,6 @@ from pyrecest.stability import (  # noqa: E402,F401
     iter_public_api_status,
     stability,
 )
-
-from pyrecest._backend._contracts import (
-    install_backend_contracts as _install_backend_contracts,
-)  # noqa: E402
 
 _install_backend_contracts(pyrecest.backend.__backend_name__)
 

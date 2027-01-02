@@ -4,14 +4,7 @@ from math import isfinite as python_isfinite
 
 from pyrecest._validation import _is_complex_array, _to_python_bool
 from pyrecest.backend import all as backend_all
-from pyrecest.backend import (
-    allclose,
-    array,
-    asarray,
-    isfinite,
-    linalg,
-    ndim,
-)
+from pyrecest.backend import allclose, array, asarray, isfinite, linalg, ndim
 from pyrecest.distributions import VonMisesFisherDistribution
 
 from .abstract_filter import AbstractFilter

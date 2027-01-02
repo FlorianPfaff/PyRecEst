@@ -9,12 +9,11 @@ import json
 from pathlib import Path
 
 import numpy as np
-from scipy.spatial.transform import Rotation
-
 from pyrecest.backend import get_backend_name
 from pyrecest.filters import MEMEKFStar3DTracker, MEMQKF3DTracker, MEMRBPF3DTracker
 from pyrecest.utils.metrics import extent_wasserstein_distance
 from pyrecest.utils.point_set_registration import solve_gated_assignment
+from scipy.spatial.transform import Rotation
 
 PRESETS = ("crossing", "clean", "similar", "noisy", "overpass")
 TRACKERS = {

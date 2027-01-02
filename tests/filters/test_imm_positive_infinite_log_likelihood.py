@@ -1,7 +1,6 @@
 import numpy as np
 import numpy.testing as npt
 import pytest
-
 from pyrecest.backend import copy as backend_copy
 from pyrecest.distributions import GaussianDistribution
 from pyrecest.filters import InteractingMultipleModelFilter

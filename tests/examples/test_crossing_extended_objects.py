@@ -6,7 +6,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-
 from pyrecest.backend import get_backend_name
 from pyrecest.tracking.ellipse_geometry import extent_matrix_from_shape
 from pyrecest.utils.metrics import extent_wasserstein_distance

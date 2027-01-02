@@ -15,8 +15,8 @@ from ._dtype import (
     _allow_complex_dtype,
     _modify_func_default_dtype,
     _normalize_torch_dtype,
-    get_default_dtype as _get_default_dtype,
 )
+from ._dtype import get_default_dtype as _get_default_dtype
 
 _COMPLEX_TO_FLOAT_DTYPE = {
     _torch.complex64: _torch.float32,
